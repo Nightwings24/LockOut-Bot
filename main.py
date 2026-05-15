@@ -3,6 +3,7 @@ import os
 import datetime
 
 from discord.ext.commands import Bot, when_mentioned_or
+from discord import app_commands  # NEW: Required for slash command error handling
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 from discord.ext.commands import CommandNotFound, CommandOnCooldown, MissingPermissions, MissingRequiredArgument, BadArgument, MemberNotFound
@@ -39,6 +40,9 @@ async def update():
     await tasks.update_rounds(client)
 
 
+# -----------------------------------------------------------
+# OLD ERROR HANDLER (Keeps legacy '.' prefix commands working)
+# -----------------------------------------------------------
 @client.event
 async def on_command_error(ctx: discord.ext.commands.Context, error: Exception):
     if isinstance(error, CommandNotFound):
@@ -78,10 +82,34 @@ async def on_command_error(ctx: discord.ext.commands.Context, error: Exception):
     else:
         desc = f"{ctx.author.name}({ctx.author.id}) {ctx.guild.name}({ctx.guild.id}) {ctx.message.content}\n"
         desc += f"**{str(error)}**"
-        await logging_channel.send(desc)
+        if logging_channel:
+            await logging_channel.send(desc)
 
 
+# -----------------------------------------------------------
+# NEW ERROR HANDLER (For modern '/' slash commands)
+# -----------------------------------------------------------
+@client.tree.error
+async def on_app_command_error(interaction: discord.Interaction, error: app_commands.AppCommandError):
+    if isinstance(error, app_commands.CommandOnCooldown):
+        await interaction.response.send_message(f"Slow down! Try again in {error.retry_after:.2f}s", ephemeral=True)
+    elif isinstance(error, app_commands.MissingPermissions):
+        await interaction.response.send_message("You don't have permission to do this.", ephemeral=True)
+    else:
+        # Logs unexpected slash command errors to your logging channel
+        if logging_channel:
+            await logging_channel.send(f"Slash Command Error from {interaction.user}: {error}")
+        
+        # Ephemeral means only the user who typed the command can see this error message
+        if not interaction.response.is_done():
+            await interaction.response.send_message(f"An error occurred: {error}", ephemeral=True)
+
+
+# -----------------------------------------------------------
+# BOT BOOTUP SEQUENCE
+# -----------------------------------------------------------
 async def setup_hook():
+    # 1. Load all the cogs
     for filename in os.listdir('./cogs'):
         if filename.endswith('.py'):
             try:
@@ -89,6 +117,13 @@ async def setup_hook():
                 print(f'Loaded {filename}')
             except Exception as e:
                 print(f'Failed to load file {filename}: {str(e)}')
+    
+    # 2. THE MAGIC SYNC (Tells Discord about your new slash commands)
+    try:
+        synced = await client.tree.sync()
+        print(f"Synced {len(synced)} slash commands globally to Discord!")
+    except Exception as e:
+        print(f"Failed to sync slash commands: {e}")
 
 client.setup_hook = setup_hook
 
