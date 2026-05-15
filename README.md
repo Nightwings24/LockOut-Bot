@@ -36,3 +36,25 @@ To run this bot on your own machine or server, you will need:
 ```bash
 git clone [https://github.com/iMayankGaurav/LockOut-Bot.git](https://github.com/iMayankGaurav/LockOut-Bot.git)
 cd LockOut-Bot
+```
+
+### 2. Install dependencies
+```bash
+pip install -r requirements.txt
+```
+
+### 3. Environment Variables
+Create a ```.env``` file in the root directory and populate it with your credentials:
+```
+    LOCKOUT_BOT_TOKEN=""
+    LOGGING_CHANNEL=""
+    DB_NAME=""
+    DB_USERNAME=""
+    DB_PASSWORD=""
+    CHALLONGE_KEY=""
+```
+
+### 4. Run the bot
+```bash
+python main.py
+```
