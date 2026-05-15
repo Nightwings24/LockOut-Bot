@@ -1,109 +1,80 @@
 import discord
-
+from discord import app_commands
 from discord.ext import commands
-from discord.ext.commands import BucketType
-
 from constants import SERVER_INVITE, BOT_INVITE, GITHUB_LINK
 
+class HelpView(discord.ui.View):
+    def __init__(self, embeds):
+        super().__init__(timeout=60)
+        self.embeds = embeds
+
+    @discord.ui.button(label="Handle", style=discord.ButtonStyle.primary, emoji="👤")
+    async def handle_button(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.edit_message(embed=self.embeds[0])
+
+    @discord.ui.button(label="Match", style=discord.ButtonStyle.primary, emoji="⚔️")
+    async def match_button(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.edit_message(embed=self.embeds[1])
+
+    @discord.ui.button(label="Round", style=discord.ButtonStyle.primary, emoji="🎯")
+    async def round_button(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.edit_message(embed=self.embeds[2])
+
+    @discord.ui.button(label="Tournament", style=discord.ButtonStyle.primary, emoji="🏆")
+    async def tournament_button(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.edit_message(embed=self.embeds[3])
 
 class Help(commands.Cog):
     def __init__(self, client):
         self.client = client
-        self.client.remove_command("help")
+        # In Slash commands, we don't necessarily need to remove the default help, 
+        # but it keeps things clean.
+        self.client.help_command = None
 
-    def make_help_embed(self, ctx):
-        headers = "Information about commands are given below!\nFor general information about the bot,  type `.botinfo`\nThe bot is public so you can invite it to your own server by clicking [here](https://discord.com/oauth2/authorize?client_id=669978762120790045&permissions=0&scope=bot)"
-        handle = self.client.get_command('handle')
-        match = self.client.get_command('match')
-        round = self.client.get_command('round')
-        tournament = self.client.get_command('tournament')
-        footers = "\n```cpp\nReact to change pages\nPage 1: Handle related commands\nPage 2: Match related " \
-                  "commands\nPage 3: Round related commands\nPage 4: Tournament related commands``` "
-
-
+    def make_help_embeds(self, interaction: discord.Interaction):
+        headers = "Information about commands are given below!\n\n"
+        
+        # Get command groups from the tree
+        # Note: Since we are migrating, we pull from the tree
         content = []
-        desc = "\n\n:crossed_swords: [Handle related commands](https://github.com/pseudocoder10/Lockout-Bot/wiki/Handles-related-commands) **[use .handle <command>]**\n\n"
-        for cmd in handle.commands:
-            desc += f"`{cmd.name}`: **{cmd.brief}**\n"
-        content.append(desc)
-
-        desc = "\n\n:crossed_swords: [Match related commands](https://github.com/pseudocoder10/Lockout-Bot/wiki/Matches-related-commands) **[use .match <command>]**\n\n"
-        for cmd in match.commands:
-            desc += f"`{cmd.name}`: **{cmd.brief}**\n"
-        content.append(desc)
-
-        desc = "\n\n:crossed_swords: [Round related commands](https://github.com/pseudocoder10/Lockout-Bot/wiki/Round-related-commands) **[use .round <command>]**\n\n"
-        for cmd in round.commands:
-            desc += f"`{cmd.name}`: **{cmd.brief}**\n"
-        content.append(desc)
-
-        desc = "\n\n:crossed_swords: [Tournament related commands](https://github.com/pseudocoder10/Lockout-Bot/wiki/Tournament-related-commands) **[use .tournament <command>]**\n\n"
-        for cmd in tournament.commands:
-            desc += f"`{cmd.name}`: **{cmd.brief}**\n"
-        content.append(desc)
+        groups = ['handle', 'match', 'round', 'tournament']
+        
+        for group_name in groups:
+            desc = f"**{group_name.capitalize()} Commands**\n"
+            # Attempt to find the group in the app_command tree
+            group = self.client.tree.get_command(group_name)
+            if group and isinstance(group, app_commands.Group):
+                for cmd in group.commands:
+                    desc += f"`/{group_name} {cmd.name}`: {cmd.description}\n"
+            else:
+                desc += "*Commands for this category are still being migrated to slash...*\n"
+            content.append(desc)
 
         embeds = []
-        for desc in content:
-            embed = discord.Embed(description=headers + desc + footers, color=discord.Color.dark_magenta())
-            embed.set_author(name="Lockout commands help", icon_url=ctx.me.avatar_url)
-            embed.set_footer(
-                text="Use the prefix . before each command. For detailed usage about a particular command, type .help <command>")
-            embed.add_field(name="GitHub repository", value=f"[GitHub]({GITHUB_LINK})",
-                            inline=True)
-            embed.add_field(name="Bot Invite link",
-                            value=f"[Invite]({BOT_INVITE})",
-                            inline=True)
-            embed.add_field(name="Support Server", value=f"[Server]({SERVER_INVITE})",
-                            inline=True)
+        for i, desc in enumerate(content):
+            embed = discord.Embed(title="Lockout Bot Help", description=headers + desc, color=discord.Color.dark_magenta())
+            embed.set_author(name="NJACK CP Division", icon_url=interaction.user.display_avatar.url)
+            embed.set_footer(text=f"Page {i+1} of 4 • Use / for all commands")
+            embed.add_field(name="Resources", value=f"[GitHub]({GITHUB_LINK}) | [Invite]({BOT_INVITE}) | [Support]({SERVER_INVITE})")
             embeds.append(embed)
-
         return embeds
 
-    def make_cmd_embed(self, command):
-        usage = f".{str(command)} "
-        params = []
-        for key, value in command.params.items():
-            if key not in ['self', 'ctx']:
-                params.append(f"[{key}]" if "NoneType" in str(value) else f"<{key}>")
-        usage += ' '.join(params)
-        aliases = [str(command), *command.aliases]
-        embed = discord.Embed(title=f"Information about {str(command)}", color=discord.Color.dark_magenta())
-        embed.add_field(name="Description", value=command.brief, inline=False)
-        embed.add_field(name="Usage", value=f"`{usage}`", inline=False)
-        embed.add_field(name="Aliases", value=f"{' '.join([f'`{x}`' for x in aliases])}", inline=False)
-        return embed
-
-    @commands.command(name="help")
-    @commands.cooldown(1, 5, BucketType.user)
-    async def help(self, ctx, *, cmd: str=None):
-        """Shows help for various commands"""
-        if cmd is None:
-            embeds = self.make_help_embed(ctx)
-            emotes = ['1⃣', '2⃣', '3⃣', '4⃣']
-            msg = await ctx.send(embed=embeds[0])
-            for emote in emotes:
-                await msg.add_reaction(emote)
-
-            def check(reaction, user):
-                return reaction.message.id == msg.id and reaction.emoji in emotes and user != self.client.user
-
-            while True:
-                try:
-                    reaction, user = await self.client.wait_for('reaction_add', timeout=60, check=check)
-                    try:
-                        await reaction.remove(user)
-                    except Exception:
-                        pass
-                    await msg.edit(embed=embeds[emotes.index(reaction.emoji)])
-                except Exception:
-                    break
+    @app_commands.command(name="help", description="Shows information about all lockout commands")
+    @app_commands.describe(command="Specific command to get info on")
+    async def help(self, interaction: discord.Interaction, command: str = None):
+        if command is None:
+            embeds = self.make_help_embeds(interaction)
+            view = HelpView(embeds)
+            await interaction.response.send_message(embed=embeds[0], view=view)
         else:
-            command = self.client.get_command(cmd)
-            if command is None or command.hidden:
-                await ctx.send(f"{ctx.author.mention} that command does not exists")
-                return
-            await ctx.send(embed=self.make_cmd_embed(command))
-
+            # Logic for searching a specific command
+            cmd_obj = self.client.tree.get_command(command.split()[0])
+            if cmd_obj:
+                embed = discord.Embed(title=f"Info: /{command}", color=discord.Color.blue())
+                embed.description = cmd_obj.description or "No description provided."
+                await interaction.response.send_message(embed=embed)
+            else:
+                await interaction.response.send_message(f"Command `{command}` not found.", ephemeral=True)
 
 async def setup(client):
     await client.add_cog(Help(client))
