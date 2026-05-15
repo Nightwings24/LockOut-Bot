@@ -1,0 +1,9 @@
+APScheduler
+aiohttp
+beautifulsoup4
+discord.py
+humanfriendly
+matplotlib
+psycopg2-binary
+python-dotenv
+psutil
