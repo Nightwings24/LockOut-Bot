@@ -3,13 +3,13 @@ import time
 import asyncio
 import math
 
+from discord.ext import commands
 from humanfriendly import format_timespan as timeez
 
 from constants import ADMIN_PRIVILEGE_ROLES
 from utils.updation import match_score, round_score
 from utils import updation, cf_api
 from data import dbconn
-
 
 db = dbconn.DbConn()
 cf = cf_api.CodeforcesAPI()
@@ -22,17 +22,26 @@ class DummyUser:
         self.mention = "**DummyUser**"
 
 
-def has_admin_privilege(ctx):
-    if ctx.channel.permissions_for(ctx.author).manage_guild:
+def has_admin_privilege(obj):
+    # Hybrid check: supports both Context (prefix) and Interaction (slash)
+    user = obj.author if isinstance(obj, commands.Context) else obj.user
+    if obj.channel.permissions_for(user).manage_guild:
         return True
     for role in ADMIN_PRIVILEGE_ROLES:
-        if role.lower() in [x.name.lower() for x in ctx.author.roles]:
+        if role.lower() in [x.name.lower() for x in user.roles]:
             return True
     return False
 
 
-async def send_message(ctx, message):
-    await ctx.send(embed=discord.Embed(description=message, color=discord.Color.gold()))
+async def send_message(obj, message):
+    embed = discord.Embed(description=message, color=discord.Color.gold())
+    if isinstance(obj, discord.Interaction):
+        if obj.response.is_done():
+            await obj.followup.send(embed=embed)
+        else:
+            await obj.response.send_message(embed=embed)
+    else:
+        await obj.send(embed=embed)
 
 
 async def fetch_member(guild, id):
@@ -43,8 +52,9 @@ async def fetch_member(guild, id):
         return DummyUser(id)
 
 
-async def get_time_response(client, ctx, message, time, author, range_):
-    original = await ctx.send(embed=discord.Embed(description=message, color=discord.Color.green()))
+# For the interactive prompts, we use obj.channel so it works regardless of Context/Interaction
+async def get_time_response(client, obj, message, time, author, range_):
+    original = await obj.channel.send(embed=discord.Embed(description=message, color=discord.Color.green()))
 
     def check(m):
         if not m.content.isdigit() or not m.author == author:
@@ -62,8 +72,8 @@ async def get_time_response(client, ctx, message, time, author, range_):
         return [False]
 
 
-async def get_seq_response(client, ctx, message, time, length, author, range_):
-    original = await ctx.send(embed=discord.Embed(description=message, color=discord.Color.green()))
+async def get_seq_response(client, obj, message, time, length, author, range_):
+    original = await obj.channel.send(embed=discord.Embed(description=message, color=discord.Color.green()))
 
     def check(m):
         if m.author != author:
@@ -87,8 +97,8 @@ async def get_seq_response(client, ctx, message, time, length, author, range_):
         return [False]
 
 
-async def get_alt_response(client, ctx, message, limit, time, author):
-    original = await ctx.send(embed=discord.Embed(description=message, color=discord.Color.green()))
+async def get_alt_response(client, obj, message, limit, time, author):
+    original = await obj.channel.send(embed=discord.Embed(description=message, color=discord.Color.green()))
 
     async def check(m):
         if m.author != author:
@@ -103,14 +113,14 @@ async def get_alt_response(client, ctx, message, limit, time, author):
             return False
         handles = []
         for i in data:
-            resp = await cf.check_handle((i))
+            resp = await cf.check_handle(i)
             if not resp[0]:
                 return False
             handles.append(resp[1]['handle'])
         return True, handles
 
     def check1(m):
-        return m.author == author and m.channel.id == ctx.channel.id
+        return m.author == author and m.channel.id == obj.channel.id
 
     while True:
         try:
@@ -125,8 +135,8 @@ async def get_alt_response(client, ctx, message, limit, time, author):
             return False
 
 
-async def get_problems_response(client, ctx, message, time, length, author):
-    original = await ctx.send(embed=discord.Embed(description=message, color=discord.Color.green()))
+async def get_problems_response(client, obj, message, time, length, author):
+    original = await obj.channel.send(embed=discord.Embed(description=message, color=discord.Color.green()))
 
     def check(m):
         if m.author != author:
@@ -232,7 +242,6 @@ def round_problems_embed(round_info):
 
 def recent_rounds_embed(data):
     content = []
-
     for round in data:
         try:
             ranklist = updation.round_score(list(map(int, round.users.split())), list(map(int, round.status.split())),
@@ -245,13 +254,11 @@ def recent_rounds_embed(data):
             content.append(msg)
         except Exception:
             pass
-
     return content
 
 
 def ongoing_rounds_embed(data):
     content = []
-
     for round in data:
         try:
             ranklist = updation.round_score(list(map(int, round.users.split())), list(map(int, round.status.split())),
@@ -264,18 +271,26 @@ def ongoing_rounds_embed(data):
             content.append(msg)
         except Exception:
             pass
-
     return content
 
 
-async def content_pagination(content, client, PER_PAGE, heading, ctx, color, extra_text: str=""):
+async def content_pagination(content, client, PER_PAGE, heading, obj, color, extra_text=""):
     currPage = 0
     totPage = math.ceil(len(content) / PER_PAGE)
     text = '\n'.join(content[currPage * PER_PAGE: min(len(content), (currPage + 1) * PER_PAGE)])
     embed = discord.Embed(description=text, color=color)
     embed.set_author(name=heading)
     embed.set_footer(text=f"Page {currPage + 1} of {totPage}")
-    message = await ctx.send(embed=embed, content=extra_text)
+    
+    # Hybrid message sending logic
+    if isinstance(obj, discord.Interaction):
+        if obj.response.is_done():
+            message = await obj.followup.send(content=extra_text, embed=embed)
+        else:
+            await obj.response.send_message(content=extra_text, embed=embed)
+            message = await obj.original_response()
+    else:
+        message = await obj.send(content=extra_text, embed=embed)
 
     await message.add_reaction("⏮")
     await message.add_reaction("◀")
@@ -283,8 +298,7 @@ async def content_pagination(content, client, PER_PAGE, heading, ctx, color, ext
     await message.add_reaction("⏭")
 
     def check(reaction, user):
-        return reaction.message.id == message.id and reaction.emoji in ["⏮", "◀", "▶",
-                                                                        "⏭"] and user != client.user
+        return reaction.message.id == message.id and reaction.emoji in ["⏮", "◀", "▶", "⏭"] and user != client.user
 
     while True:
         try:
@@ -293,6 +307,7 @@ async def content_pagination(content, client, PER_PAGE, heading, ctx, color, ext
                 await reaction.remove(user)
             except Exception:
                 pass
+            
             if reaction.emoji == "⏮":
                 currPage = 0
             elif reaction.emoji == "◀":
@@ -301,15 +316,16 @@ async def content_pagination(content, client, PER_PAGE, heading, ctx, color, ext
                 currPage = min(currPage + 1, totPage - 1)
             else:
                 currPage = totPage - 1
-            text = '\n'.join(
-                content[currPage * PER_PAGE: min(len(content), (currPage + 1) * PER_PAGE)])
+                
+            text = '\n'.join(content[currPage * PER_PAGE: min(len(content), (currPage + 1) * PER_PAGE)])
             embed = discord.Embed(description=text, color=color)
             embed.set_author(name=heading)
             embed.set_footer(text=f"Page {currPage + 1} of {totPage}")
-            await message.edit(embed=embed, content=extra_text)
+            await message.edit(content=extra_text, embed=embed)
 
         except asyncio.TimeoutError:
+            try:
+                await message.clear_reactions()
+            except Exception:
+                pass
             break
-
-
-
