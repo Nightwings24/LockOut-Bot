@@ -86,7 +86,7 @@ class Misc(commands.Cog):
         embed.add_field(name="⏳ Uptime", value=f"**{timeez(uptime_)}**", inline=True)
         embed.add_field(name="🖥️ Memory", value=f"{int(mem_usage * 1024)} MB / {mem_total:,.0f} GB", inline=True)
         
-        embed.add_field(name="Links", value=f"[GitHub]({GITHUB_LINK}) | [Invite]({BOT_INVITE}) | [Support]({SERVER_INVITE})", inline=False)
+        embed.add_field(name="Links", value=f"[GitHub]({GITHUB_LINK}) | [Invite]({BOT_INVITE})", inline=False)
         
         await interaction.followup.send(embed=embed)
 

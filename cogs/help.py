@@ -55,7 +55,7 @@ class Help(commands.Cog):
             embed = discord.Embed(title="Lockout Bot Help", description=headers + desc, color=discord.Color.dark_magenta())
             embed.set_author(name="NJACK CP Division", icon_url=interaction.user.display_avatar.url)
             embed.set_footer(text=f"Page {i+1} of 4 • Use / for all commands")
-            embed.add_field(name="Resources", value=f"[GitHub]({GITHUB_LINK}) | [Invite]({BOT_INVITE}) | [Support]({SERVER_INVITE})")
+            embed.add_field(name="Resources", value=f"[GitHub]({GITHUB_LINK}) | [Invite]({BOT_INVITE})")
             embeds.append(embed)
         return embeds
 

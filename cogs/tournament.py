@@ -29,7 +29,7 @@ class Tournament(commands.GroupCog, name="tournament"):
                 desc += f"`/{group.name} {cmd.name}`: **{cmd.description}**\n"
         embed = discord.Embed(description=desc, color=discord.Color.dark_magenta())
         embed.set_author(name="Lockout Tournament Help", icon_url=self.client.user.display_avatar.url)
-        embed.add_field(name="Resources", value=f"[GitHub]({GITHUB_LINK}) | [Invite]({BOT_INVITE}) | [Server]({SERVER_INVITE})")
+        embed.add_field(name="Resources", value=f"[GitHub]({GITHUB_LINK}) | [Invite]({BOT_INVITE}) ")
         return embed
 
     @app_commands.command(name="help", description="Show help for tournament commands")
