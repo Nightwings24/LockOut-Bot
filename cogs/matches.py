@@ -11,9 +11,12 @@ from io import BytesIO
 
 from data import dbconn
 from utils import cf_api, paginator, discord_, codeforces, updation, elo
-from constants import BOT_INVITE, GITHUB_LINK, SERVER_INVITE, LOWER_RATING, UPPER_RATING, MATCH_DURATION
+from constants import BOT_INVITE, GITHUB_LINK, SERVER_INVITE
 
-# Constants specific to formatting (Adjust if needed based on your constants.py)
+# THESE LIVE HERE, NOT IN CONSTANTS.PY!
+LOWER_RATING = 800
+UPPER_RATING = 3600
+MATCH_DURATION = [5, 180]
 ONGOING_PER_PAGE = 10
 RECENT_PER_PAGE = 5
 
@@ -204,7 +207,6 @@ class Matches(commands.GroupCog, name="match"):
         try:
             opponent = await interaction.guild.fetch_member(opp_id)
         except discord.NotFound:
-            # If opponent left the server
             self.db.delete_match(interaction.guild.id, interaction.user.id)
             return await interaction.response.send_message("Opponent left the server. Match invalidated.")
         
@@ -332,11 +334,7 @@ class Matches(commands.GroupCog, name="match"):
     @app_commands.command(name="update", description="Manually force a match status update for the server")
     async def update_cmd(self, interaction: discord.Interaction):
         await interaction.response.send_message("Manually triggering a match update check...")
-        
-        # Trigger the same update logic that the background task uses
         await updation.update_matches(self.client)
-        
-        # The updation script handles sending the success/standings messages to the respective channels
         await interaction.followup.send("Update check complete.", ephemeral=True)
 
 
