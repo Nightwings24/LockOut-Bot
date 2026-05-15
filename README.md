@@ -1,18 +1,38 @@
-# Lockout-Bot
+# ⚔️ Codeforces Lockout Bot
 
-A codeforces discord bot to compete with your friends in lockout format. The bot is coded in Python and uses Postgresql to manage its database. To invite the bot to your server, click [here](https://discord.com/oauth2/authorize?client_id=669978762120790045&permissions=0&scope=bot) or join our discord [server](https://discord.gg/xP2UPUn).
+A modern, high-performance Discord bot built for Competitive Programming communities to compete against each other in Codeforces Lockout matches. 
 
-## Update (As of 1st September 2022)
+This repository is a fully modernized, **Slash-Command exclusively** rewrite of the classic Lockout-Bot, upgraded to use `discord.py 2.0+` and optimized for seamless server integration.
 
-The public bot will no longer function properly. The GitHub repository is also archived. More details [here](https://gist.github.com/pseudocoder10/2f87fc097d5ee3a689cc3889cf5a4bd9)
+## ✨ Features
 
-## Useful links
+* **Modern UI:** 100% powered by Discord Slash Commands (`/`) and interactive UI components (Modals, Buttons, Menus).
+* **1v1 Lockout Matches:** Challenge opponents to timed coding battles with custom rating ranges.
+* **Group Rounds:** Host multi-player practice rounds with customizable problem sets.
+* **Tournament Integration:** Fully automated Single Elimination, Double Elimination, and Swiss tournaments synced directly with the [Challonge API](https://challonge.com/).
+* **Global Elo System:** Climb the server leaderboard. Every match and tournament round updates your server-specific Elo rating.
+* **Rating Graphs:** Generate beautiful `matplotlib` graphs tracking your lockout performance over time.
+* **Robust Backend:** Powered by Python and PostgreSQL for fast, reliable data management.
 
-* [List of commands](https://github.com/pseudocoder10/Lockout-Bot/wiki/Commands)
-* [Self hosting instructions](https://github.com/pseudocoder10/Lockout-Bot/wiki/Setup)
-* [Codeforces blog](https://codeforces.com/blog/entry/78546)
+## 🚀 Commands Overview
 
-## Credits
+The bot is neatly organized into specific command groups. Type `/` in your server to explore them natively:
 
-* The bot is inspired from [TLE](https://github.com/cheran-senthil/TLE) discord bot and [Lockout streams](https://www.youtube.com/watch?v=bBNIIg8REUU&feature=youtu.be) by [ecnerwala](https://codeforces.com/profile/ecnerwala) and [scott_wu](https://codeforces.com/profile/scott_wu) 
-* Elo rating system has been implemented from [FigBug/Multiplayer-ELO](https://github.com/FigBug/Multiplayer-ELO)
+* `/handle` - Verify and register your Codeforces handle.
+* `/match` - Challenge users to 1v1 matches, view ongoing problems, and check the server ranklist.
+* `/round` - Start multi-player group rounds with advanced parameters (points, custom problems, alt accounts).
+* `/tournament` - Create, register for, and manage fully automated coding tournaments.
+* `/botinfo` - View technical stats, server ping, and uptime.
+
+## 🛠️ Self-Hosting & Setup
+
+To run this bot on your own machine or server, you will need:
+* **Python 3.10+**
+* **PostgreSQL** (Running locally or hosted)
+* A Discord Bot Token (with `applications.commands` scope enabled)
+* A Challonge API Key (for tournament features)
+
+### 1. Clone the repository
+```bash
+git clone [https://github.com/iMayankGaurav/LockOut-Bot.git](https://github.com/iMayankGaurav/LockOut-Bot.git)
+cd LockOut-Bot
