@@ -704,16 +704,17 @@ class DbConn:
         return data
 
     def add_problem(self, id, index, name, type, rating):
-        query = f"""
-                    INSERT INTO problems
-                    (id, index, name, type, rating)
-                    VALUES
-                    (%s, %s, %s, %s, %s)
-                """
-        curr = self.conn.cursor()
-        curr.execute(query, (id, index, name, type, rating))
-        self.conn.commit()
-        curr.close()
+        if not name.isascii():
+            query = f"""
+                        INSERT INTO problems
+                        (id, index, name, type, rating)
+                        VALUES
+                        (%s, %s, %s, %s, %s)
+                    """
+            curr = self.conn.cursor()
+            curr.execute(query, (id, index, name, type, rating))
+            self.conn.commit()
+            curr.close()
 
     def add_contest(self, id, name):
         query = f"""
