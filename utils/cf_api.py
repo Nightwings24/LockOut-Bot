@@ -1,5 +1,6 @@
 import aiohttp
 import asyncio
+import re
 
 from collections import namedtuple
 
@@ -101,3 +102,31 @@ class CodeforcesAPI:
         url = f"https://codeforces.com/api/user.info"
         response = await self.api_response(url, handles)
         return response['result']
+
+    async def get_users(self, handles, chunk_size=300):
+        """Look up many handles at once.
+
+        Returns [True, found, missing]: found maps lower-cased handle -> user info, missing lists
+        handles Codeforces does not know. Returns [False, error message] if the API fails.
+        """
+        url = "https://codeforces.com/api/user.info"
+        found, missing = {}, []
+        pending = list(dict.fromkeys(h.strip() for h in handles if h.strip()))
+        while pending:
+            chunk = pending[:chunk_size]
+            response = await self.api_response(url, {'handles': ';'.join(chunk)})
+            if not response:
+                return [False, "Codeforces API Error"]
+            if response['status'] == 'OK':
+                for user in response['result']:
+                    found[user['handle'].lower()] = user
+                pending = pending[chunk_size:]
+                continue
+            # The whole request fails on the first unknown handle; drop it and retry the rest
+            match = re.search(r"handle (\S+) not found", response.get('comment', ''))
+            if not match:
+                return [False, response.get('comment', 'Codeforces API Error')]
+            bad = match.group(1).lower()
+            missing.extend(h for h in chunk if h.lower() == bad)
+            pending = [h for h in pending if h.lower() != bad]
+        return [True, found, missing]

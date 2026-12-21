@@ -17,7 +17,9 @@ Tournament matches follow the CP Royale format:
 
 To play your bracket match, run `/tournament duel @opponent <rating>`. Your opponent gets Accept and Decline buttons. Accepting means you both agree on the difficulty. If you can't agree, an organiser starts the match with `/tournament admin_duel @player1 @player2 <rating>`, choosing the rating based on both players' ratings.
 
-The result goes to Challonge automatically when the match ends. If points and times are both equal, the match counts as a draw and has to be replayed.
+When the match ends, the bot posts the final score and the winner, and says when a tie on points was decided by time.
+
+If you set up the tournament in the bot (`/tournament setup` and `/tournament begin`), it creates the Challonge bracket, checks that the two players are paired in it, and reports each result there automatically. If no tournament is set up in the bot, `duel` and `admin_duel` still work as standalone matches, and organisers record the results on Challonge themselves. If points and times are both equal, the match is a draw and has to be replayed.
 
 The format values are in `constants.py` (`DUEL_*`) if you need to change them.
 
@@ -27,7 +29,8 @@ Type `/` in Discord to see every command with its options. The ones you'll use m
 
 | Command | What it does |
 |---|---|
-| `/handle identify <handle>` | Link your Codeforces handle. The bot asks you to set your Codeforces first name to a random string within 60 seconds, to prove the account is yours. |
+| `/handle identify <handle>` | Link your Codeforces handle. There's no ownership check; a handle can only be linked to one member, and organisers fix mistakes with `/handle remove` and `/handle set`. |
+| `/handle import <file>` | Link everyone at once from the registration form exported as CSV (admin). The bot finds the Discord username and Codeforces handle columns, links what it can, and sends back a report of rows it couldn't match. |
 | `/handle set @user <handle>` | Link a handle for someone else (admin). |
 | `/tournament setup` | Create a tournament: single elimination, double elimination or Swiss (admin). |
 | `/tournament register` | Join the tournament before it starts. |
