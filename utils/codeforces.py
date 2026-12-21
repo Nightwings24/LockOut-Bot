@@ -77,7 +77,7 @@ async def find_problems(handles, ratings, exclude_names=()):
     all_problems = db.get_problems()
     user_problems = []
     for handle in handles:
-        resp = await cf.get_user_problems(handle)
+        resp = await cf.get_all_user_problems(handle)
         if not resp[0]:
             return resp
         user_problems.extend(resp[1])

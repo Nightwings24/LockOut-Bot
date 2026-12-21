@@ -13,7 +13,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 from discord.ext.commands import CommandNotFound, CommandOnCooldown, MissingPermissions, MissingRequiredArgument, BadArgument, MemberNotFound
 
-from utils import tasks
+from utils import tasks, cf_api
 from constants import AUTO_UPDATE_TIME
 
 intents = discord.Intents.default()
@@ -142,6 +142,15 @@ async def setup_hook():
         print(f"Failed to sync slash commands: {e}")
 
 client.setup_hook = setup_hook
+
+_discord_close = client.close
+
+
+async def close():
+    await cf_api.close_session()
+    await _discord_close()
+
+client.close = close
 
 if __name__ == "__main__":
     token = os.environ.get('LOCKOUT_BOT_TOKEN')
