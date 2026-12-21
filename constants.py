@@ -5,7 +5,7 @@ BOT_INVITE = "https://discord.com/oauth2/authorize?client_id=1504851966096838807
 GITHUB_LINK = "https://github.com/iMayankGaurav/LockOut-Bot"
 
 ADMIN_PRIVILEGE_ROLES = ['Admin', 'Moderator', 'Lockout Manager', 'SubCoord', 'Coord']
-OWNERS = [735370074415955989]
+OWNERS = [802777644256067594]
 
 # Official tournament match format (CP Royale rulebook): 5 problems of increasing
 # difficulty worth 100..500 points, 40 minutes, ties broken by time of last score.
