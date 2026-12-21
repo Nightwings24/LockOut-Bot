@@ -3,6 +3,7 @@ import discord
 import time
 import traceback
 import asyncio
+import math
 import subprocess
 
 from datetime import date
@@ -17,6 +18,69 @@ db = dbconn.DbConn()
 cf = cf_api.CodeforcesAPI()
 api = None
 
+# Codeforces outage handling. If every Codeforces request in an update cycle fails for longer than
+# CF_OUTAGE_ALERT_AFTER seconds, players are warned and the lost time is added back on recovery.
+CF_OUTAGE_ALERT_AFTER = 120
+cf_status = {"down_since": None, "alerted": False, "failed": False, "succeeded": False}
+
+
+def is_cf_outage_error(error):
+    error = str(error).lower()
+    return "api error" in error or "limit exceeded" in error
+
+
+def note_cf_result(resp):
+    """Record whether a Codeforces call worked. Returns True if the failure looks like an outage."""
+    if resp[0]:
+        cf_status["succeeded"] = True
+        return False
+    if is_cf_outage_error(resp[1]):
+        cf_status["failed"] = True
+        return True
+    return False
+
+
+async def notify_ongoing(client, message):
+    channels = {m.channel for m in db.get_all_matches()} | {r.channel for r in db.get_all_rounds()}
+    for channel_id in channels:
+        channel = client.get_channel(channel_id)
+        if channel:
+            try:
+                await channel.send(embed=discord.Embed(description=message, color=discord.Color.orange()))
+            except discord.HTTPException:
+                pass
+    logging_channel = await client.fetch_channel(os.environ.get("LOGGING_CHANNEL"))
+    await logging_channel.send(message)
+
+
+async def recover_from_cf_outage(client):
+    """Called before an update cycle. If an announced outage has ended, give the lost time back
+    before any match is checked, so nothing ends early because of the outage."""
+    if not cf_status["alerted"]:
+        return
+    probe = await cf.check_handle("tourist")
+    if not probe[0] and is_cf_outage_error(probe[1]):
+        return
+    minutes = max(1, math.ceil((time.time() - cf_status["down_since"]) / 60))
+    db.extend_all_ongoing(minutes)
+    cf_status.update(down_since=None, alerted=False)
+    await notify_ongoing(client, f"Codeforces is responding again. **{minutes} minute(s)** have been added to every ongoing match.")
+
+
+async def check_cf_outage(client):
+    """Called after an update cycle with what the cycle saw."""
+    now = time.time()
+    if cf_status["failed"] and not cf_status["succeeded"]:
+        if cf_status["down_since"] is None:
+            cf_status["down_since"] = now
+        elif not cf_status["alerted"] and now - cf_status["down_since"] >= CF_OUTAGE_ALERT_AFTER:
+            cf_status["alerted"] = True
+            await notify_ongoing(client, f"Codeforces has not been responding since <t:{int(cf_status['down_since'])}:t>. "
+                                         "Match clocks are paused: the lost time will be added back when it recovers.")
+    elif cf_status["succeeded"] and not cf_status["alerted"]:
+        cf_status["down_since"] = None
+    cf_status["failed"] = cf_status["succeeded"] = False
+
 
 async def update_matches(client):
     matches = db.get_all_matches()
@@ -25,6 +89,8 @@ async def update_matches(client):
             # updates, over, match_status
             guild = client.get_guild(match.guild)
             resp = await updation.update_match(match)
+            if note_cf_result(resp):
+                continue
             if not resp[0]:
                 logging_channel = await client.fetch_channel(os.environ.get("LOGGING_CHANNEL"))
                 await logging_channel.send(f"Error while updating matches: {resp[1]}")
@@ -87,6 +153,8 @@ async def update_rounds(client):
         try:
             guild = client.get_guild(round.guild)
             resp = await updation.update_round(round)
+            if note_cf_result(resp):
+                continue
             if not resp[0]:
                 logging_channel = await client.fetch_channel(os.environ.get("LOGGING_CHANNEL"))
                 await logging_channel.send(f"Error while updating rounds: {resp[1]}")

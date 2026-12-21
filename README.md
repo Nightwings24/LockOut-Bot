@@ -98,6 +98,8 @@ On first start the bot downloads the Codeforces problem set, which takes about 1
 
 Errors and job status go to `LOGGING_CHANNEL`.
 
+If Codeforces stops responding for more than 2 minutes during matches, the bot tells the players that the clock is paused. When Codeforces is back, it adds the lost minutes to every running match.
+
 ### Excluding problem setters
 
 The bot never gives a player a problem that either player has already submitted to. If a participant has set Codeforces rounds, you can also keep problems from those contests out of their matches. Create `data/authors.json` mapping contest IDs to the setters' handles:

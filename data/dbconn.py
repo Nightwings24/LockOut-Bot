@@ -445,6 +445,14 @@ class DbConn:
         self.conn.commit()
         curr.close()
 
+    def extend_all_ongoing(self, minutes):
+        """Add minutes to every ongoing match and round (used after a Codeforces outage)."""
+        curr = self.conn.cursor()
+        curr.execute("UPDATE ongoing SET duration = duration + %s", (minutes,))
+        curr.execute("UPDATE ongoing_rounds SET duration = duration + %s", (minutes,))
+        self.conn.commit()
+        curr.close()
+
     def update_match_status(self, match_info, status):
         query = f"""
                     UPDATE ongoing

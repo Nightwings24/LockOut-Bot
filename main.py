@@ -49,8 +49,10 @@ async def on_ready():
 
 
 async def update():
+    await tasks.recover_from_cf_outage(client)
     await tasks.update_matches(client)
     await tasks.update_rounds(client)
+    await tasks.check_cf_outage(client)
 
 
 # -----------------------------------------------------------
