@@ -143,13 +143,15 @@ async def update_round(round_info):
     problems = round_info.problems.split()
 
     updates = []
+    solves = []  # one entry per (player, problem) solve, for the solve log and fast-solve checks
 
     for i in range(len(problems)):
         if problems[i] == '0':
             updates.append([])
             continue
 
-        times = [codeforces.get_solve_time(sub, int(problems[i].split('/')[0]), problems[i].split('/')[1]) for sub in subs]
+        found = [codeforces.get_solve_submission(sub, int(problems[i].split('/')[0]), problems[i].split('/')[1]) for sub in subs]
+        times = [f[0] for f in found]
 
         if any([_ == -1 for _ in times]):
             judging = True
@@ -160,6 +162,8 @@ async def update_round(round_info):
         for j in range(len(users)):
             if times[j] == min(times) and times[j] <= round_info.time + 60 * round_info.duration:
                 solved.append(users[j])
+                solves.append({"problem": problems[i], "user": users[j], "time": int(times[j]),
+                               "submission": found[j][1], "points": points[i], "rating": rating[i]})
                 status[j] += points[i]
                 problems[i] = '0'
                 timestamp[j] = max(timestamp[j], min(times))
@@ -180,4 +184,4 @@ async def update_round(round_info):
 
     if not judging and (enter_time > round_info.time + 60 * round_info.duration or (round_info.repeat == 0 and no_round_change_possible(status[:], points, problems))):
         over = True
-    return [True, [updates, over, updated]]
+    return [True, [updates, over, updated, solves]]

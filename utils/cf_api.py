@@ -68,13 +68,13 @@ class CodeforcesAPI:
             return [False, response['comment']]
         try:
             data = []
-            Problem = namedtuple('Problem', 'id index name type rating, sub_time, verdict')
+            Problem = namedtuple('Problem', 'id index name type rating sub_time verdict sub_id')
             for x in response['result']:
                 y = x['problem']
                 # Keep submissions to unrated problems too (gym, unrated copies of a problem): a player
                 # who tried a problem anywhere must not get it again under another contest ID
                 data.append(Problem(y.get('contestId'), y['index'], y['name'], y.get('type'), y.get('rating'),
-                                    x['creationTimeSeconds'], x.get('verdict')))
+                                    x['creationTimeSeconds'], x.get('verdict'), x.get('id')))
             return [True, data]
         except Exception as e:
             return [False, str(e)]

@@ -40,6 +40,22 @@ class DbConn:
                             name TEXT
                     )
                     """)
+        # Added later: start time of each contest, for the "recent problems only" setting
+        cmds.append("ALTER TABLE contests ADD COLUMN IF NOT EXISTS start_time BIGINT")
+        # Every solve in a round: match recaps, profiles and fast-solve checks read this
+        cmds.append("""
+                        CREATE TABLE IF NOT EXISTS solves(
+                            guild BIGINT,
+                            round_users TEXT,
+                            round_time BIGINT,
+                            problem TEXT,
+                            problem_rating INT,
+                            points INT,
+                            user_id BIGINT,
+                            solve_time BIGINT,
+                            submission_id BIGINT
+                    )
+                    """)
         cmds.append("""
                         CREATE TABLE IF NOT EXISTS challenge(
                             guild BIGINT,
@@ -748,6 +764,54 @@ class DbConn:
         data = curr.fetchall()
         curr.close()
         return {x[0]: x[1] for x in data}
+
+    def set_contest_start_times(self, rows):
+        # rows: list of (start_time, contest_id)
+        curr = self.conn.cursor()
+        curr.executemany("UPDATE contests SET start_time = %s WHERE id = %s", rows)
+        self.conn.commit()
+        curr.close()
+
+    def get_contest_start_times(self):
+        curr = self.conn.cursor()
+        curr.execute("SELECT id, start_time FROM contests WHERE start_time IS NOT NULL")
+        data = curr.fetchall()
+        curr.close()
+        return {x[0]: x[1] for x in data}
+
+    def count_contests_without_start_time(self):
+        curr = self.conn.cursor()
+        curr.execute("SELECT COUNT(*) FROM contests WHERE start_time IS NULL")
+        data = curr.fetchone()
+        curr.close()
+        return data[0]
+
+    def add_solve(self, guild, round_users, round_time, solve):
+        curr = self.conn.cursor()
+        curr.execute("INSERT INTO solves VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                     (guild, round_users, round_time, solve["problem"], solve["rating"], solve["points"],
+                      solve["user"], solve["time"], solve["submission"]))
+        self.conn.commit()
+        curr.close()
+
+    def get_round_solves(self, guild, round_users, round_time):
+        curr = self.conn.cursor()
+        curr.execute("""SELECT problem, problem_rating, points, user_id, solve_time, submission_id FROM solves
+                        WHERE guild = %s AND round_users = %s AND round_time = %s ORDER BY solve_time""",
+                     (guild, round_users, round_time))
+        data = curr.fetchall()
+        curr.close()
+        Solve = namedtuple('Solve', 'problem rating points user time submission')
+        return [Solve(*x) for x in data]
+
+    def get_user_solves(self, guild, user_id):
+        curr = self.conn.cursor()
+        curr.execute("""SELECT problem, problem_rating, points, user_id, solve_time, submission_id, round_time
+                        FROM solves WHERE guild = %s AND user_id = %s""", (guild, user_id))
+        data = curr.fetchall()
+        curr.close()
+        Solve = namedtuple('Solve', 'problem rating points user time submission round_time')
+        return [Solve(*x) for x in data]
 
     def add_contest(self, id, name):
         query = f"""

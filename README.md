@@ -82,6 +82,15 @@ You need Python 3.10 or newer, PostgreSQL running on `127.0.0.1:5432`, a Discord
    CHALLONGE_KEY=your-challonge-api-key
    ```
 
+   Optional:
+
+   ```
+   # Private channel for organiser alerts (fast solves); defaults to LOGGING_CHANNEL
+   ALERT_CHANNEL=
+   # Only pick problems from contests held in or after this year
+   PROBLEM_MIN_YEAR=2018
+   ```
+
 5. Put your Discord user ID in `OWNERS` in `constants.py`.
 6. Start the bot:
 
@@ -99,6 +108,10 @@ On first start the bot downloads the Codeforces problem set, which takes about 1
 Errors and job status go to `LOGGING_CHANNEL`.
 
 If Codeforces stops responding for more than 2 minutes during matches, the bot tells the players that the clock is paused. When Codeforces is back, it adds the lost minutes to every running match.
+
+### Fast-solve alerts
+
+When a player in a match solves a problem much faster than its rating suggests, the bot posts a private note to `ALERT_CHANNEL` with the time taken, the player's rating and a link to the submission, so an organiser can take a look. It is a hint, not proof: strong players are fast, and problems well below a player's rating are never flagged. The thresholds are the `FAST_SOLVE_*` settings in `constants.py`; set `FAST_SOLVE_ALERTS = False` to turn the alerts off.
 
 ### Excluding problem setters
 

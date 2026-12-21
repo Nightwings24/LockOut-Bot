@@ -44,7 +44,8 @@ async def on_ready():
     scheduler.start()
 
     # A fresh database has no problems, so no match can start until the daily job runs
-    if tasks.db.get_count("problems") == 0:
+    # Also run it if contests are missing their start times (databases created before that column)
+    if tasks.db.get_count("problems") == 0 or tasks.db.count_contests_without_start_time() > 0:
         await tasks.update_problemset(client)
 
 

@@ -1,9 +1,11 @@
 import json
 import random
 import math
+import datetime
 
 from utils import cf_api
 from data import dbconn
+from constants import PROBLEM_MIN_YEAR
 
 db = dbconn.DbConn()
 cf = cf_api.CodeforcesAPI()
@@ -38,12 +40,19 @@ def filter_problems(all_problems, user_problems, handles):
     except (OSError, ValueError):
         authors = {}
     contest_names = db.get_contest_names()
+    cutoff, starts = None, {}
+    if PROBLEM_MIN_YEAR:
+        cutoff = datetime.datetime(PROBLEM_MIN_YEAR, 1, 1, tzinfo=datetime.timezone.utc).timestamp()
+        starts = db.get_contest_start_times()
     unsolved = []
     names = [x.name for x in user_problems]
     names.sort()
 
     for problem in all_problems:
         if isNonStandard(contest_names.get(problem.id, "")) or isAuthor(handles, problem):
+            continue
+        # Contests with an unknown start time are kept rather than silently dropped
+        if cutoff and starts.get(problem.id) and starts[problem.id] < cutoff:
             continue
 
         found = False
@@ -102,3 +111,16 @@ def get_solve_time(sub, id, index):
             if x.verdict is None or x.verdict == 'TESTING':
                 return -1
     return best
+
+
+def get_solve_submission(sub, id, index):
+    """(solve time, submission id) of the first accepted submission; (-1, None) while one is
+    still being judged; (1e18, None) if not solved."""
+    best, best_id = 1e18, None
+    for x in sub:
+        if x.id == int(id) and x.index == index:
+            if x.verdict == 'OK' and x.sub_time < best:
+                best, best_id = x.sub_time, x.sub_id
+            if x.verdict is None or x.verdict == 'TESTING':
+                return -1, None
+    return best, best_id

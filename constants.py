@@ -1,3 +1,5 @@
+import os
+
 AUTO_UPDATE_TIME = 20
 
 SERVER_INVITE = ""
@@ -14,6 +16,19 @@ DUEL_POINTS = [100, 200, 300, 400, 500]
 DUEL_RATING_STEP = 100
 DUEL_DURATION = 40
 DUEL_ACCEPT_TIMEOUT = 60
+
+# Only pick problems from contests held in or after this year (e.g. 2018). Unset or 0: any year.
+PROBLEM_MIN_YEAR = int(os.environ.get("PROBLEM_MIN_YEAR") or 0) or None
+
+# Fast-solve alerts: organisers get a private note when a player solves a problem much faster
+# than expected. Expected minutes = FAST_SOLVE_BASE_MINUTES + (problem rating - 800) * FAST_SOLVE_MINUTES_PER_RATING.
+# A solve is flagged if it took less than FAST_SOLVE_FRACTION of that, and the problem is not
+# well below the player's rating. Alerts go to ALERT_CHANNEL (falls back to LOGGING_CHANNEL).
+FAST_SOLVE_ALERTS = True
+FAST_SOLVE_BASE_MINUTES = 5
+FAST_SOLVE_MINUTES_PER_RATING = 0.02
+FAST_SOLVE_FRACTION = 0.3
+FAST_SOLVE_IGNORE_BELOW_PLAYER_RATING = 200
 
 BACKUP_DIR = "./data/backup/"
 

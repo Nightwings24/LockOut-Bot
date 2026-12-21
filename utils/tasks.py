@@ -11,7 +11,8 @@ from operator import itemgetter
 
 from data import dbconn
 from constants import BACKUP_DIR
-from utils import updation, discord_, elo, cf_api, tournament_helper, challonge_api
+from utils import updation, discord_, elo, cf_api, tournament_helper, challonge_api, fairness
+from constants import FAST_SOLVE_ALERTS
 
 
 db = dbconn.DbConn()
@@ -144,6 +145,39 @@ async def update_matches(client):
             await logging_channel.send(f"Error while updating matches: ```{traceback.format_exc()[-1800:]}```")
 
 
+async def record_solves(client, round_info, solves):
+    """Store each new solve and privately flag unusually fast ones to organisers."""
+    last = dict(zip(map(int, round_info.users.split()), map(int, round_info.times.split())))
+    for solve in sorted(solves, key=lambda s: s["time"]):
+        db.add_solve(round_info.guild, round_info.users, round_info.time, solve)
+        # Time since this player's previous solve in the match, or since the start
+        since = last.get(solve["user"]) or round_info.time
+        last[solve["user"]] = solve["time"]
+        minutes = max(0, solve["time"] - since) / 60
+        if not FAST_SOLVE_ALERTS or len(round_info.users.split()) < 2:
+            continue
+        info = db.get_handle_info(round_info.guild, solve["user"])
+        player_rating = info[3] if info else 0
+        if not fairness.is_fast_solve(solve["rating"], player_rating, minutes):
+            continue
+        contest, index = solve["problem"].split('/')
+        handle = info[2] if info else str(solve["user"])
+        name = db.get_problems(solve["problem"])
+        name = name[0].name if name else solve["problem"]
+        msg = (f"**Fast solve** in the match of {' '.join(f'<@{u}>' for u in round_info.users.split())}: "
+               f"**{handle}** (rating {player_rating}) solved [{name}](https://codeforces.com/contest/{contest}/problem/{index}) "
+               f"(rating {solve['rating']}) in **{int(minutes)} min {int(minutes * 60) % 60} s**; "
+               f"about {round(fairness.expected_minutes(solve['rating']))} min is typical. Not proof of anything, just worth a look.")
+        if solve["submission"]:
+            msg += f"\n[View submission](https://codeforces.com/contest/{contest}/submission/{solve['submission']})"
+        channel_id = os.environ.get("ALERT_CHANNEL") or os.environ.get("LOGGING_CHANNEL")
+        try:
+            channel = await client.fetch_channel(channel_id)
+            await channel.send(embed=discord.Embed(description=msg, color=discord.Color.red()))
+        except discord.HTTPException:
+            pass
+
+
 async def update_rounds(client):
     rounds = db.get_all_rounds()
     global api
@@ -160,6 +194,8 @@ async def update_rounds(client):
                 await logging_channel.send(f"Error while updating rounds: {resp[1]}")
                 continue
             resp = resp[1]
+            if resp[3]:
+                await record_solves(client, round, resp[3])
             channel = client.get_channel(round.channel)
 
             if resp[2] or resp[1]:
@@ -334,6 +370,8 @@ async def update_problemset(client):
                 con_cnt += 1
                 db.add_contest(contest['id'], contest['name'])
 
+        # After new contests are inserted, so they get a start time too
+        db.set_contest_start_times([(c.get('startTimeSeconds'), c['id']) for c in contest_list if c.get('startTimeSeconds')])
         new_problems = []
         for problem in problem_list:
             if problem['contestId'] in mapping and not isNonStandard(mapping[problem['contestId']]) and 'rating' in problem and problem['contestId'] not in problem_id:
