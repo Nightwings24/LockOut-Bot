@@ -1,60 +1,100 @@
-# ⚔️ Codeforces Lockout Bot
+# LockOut-Bot
 
-A modern, high-performance Discord bot built for Competitive Programming communities to compete against each other in Codeforces Lockout matches. 
+Discord bot for running Codeforces lockout matches and knockout tournaments. We use it for CP Royale on the NJACK CP Discord server.
 
-This repository is a fully modernized, **Slash-Command exclusively** rewrite of the classic Lockout-Bot, upgraded to use `discord.py 2.0+` and optimized for seamless server integration.
+In a lockout match, both players get the same set of problems. The first person to get an accepted submission on a problem takes its points, and the problem is locked for the other player. The bot picks problems neither player has solved, watches Codeforces for submissions, keeps the score, and posts results. In a tournament it also reports each result to a Challonge bracket.
 
-## ✨ Features
+This is a fork of [iMayankGaurav/LockOut-Bot](https://github.com/iMayankGaurav/LockOut-Bot), which moved the original [Lockout Bot](https://github.com/pseudocoder10/Lockout-Bot) to slash commands and discord.py 2.
 
-* **Modern UI:** 100% powered by Discord Slash Commands (`/`) and interactive UI components (Modals, Buttons, Menus).
-* **1v1 Lockout Matches:** Challenge opponents to timed coding battles with custom rating ranges.
-* **Group Rounds:** Host multi-player practice rounds with customizable problem sets.
-* **Tournament Integration:** Fully automated Single Elimination, Double Elimination, and Swiss tournaments synced directly with the [Challonge API](https://challonge.com/).
-* **Global Elo System:** Climb the server leaderboard. Every match and tournament round updates your server-specific Elo rating.
-* **Rating Graphs:** Generate beautiful `matplotlib` graphs tracking your lockout performance over time.
-* **Robust Backend:** Powered by Python and PostgreSQL for fast, reliable data management.
+## Tournament matches
 
-## 🚀 Commands Overview
+Tournament matches follow the CP Royale format:
 
-The bot is neatly organized into specific command groups. Type `/` in your server to explore them natively:
+- 5 problems. The ratings start at a base rating and go up by 100 each (for example 1200, 1300, 1400, 1500, 1600).
+- The problems are worth 100, 200, 300, 400 and 500 points.
+- 40 minutes.
+- More points wins. If points are equal, the player whose last solve came earlier wins.
 
-* `/handle` - Verify and register your Codeforces handle.
-* `/match` - Challenge users to 1v1 matches, view ongoing problems, and check the server ranklist.
-* `/round` - Start multi-player group rounds with advanced parameters (points, custom problems, alt accounts).
-* `/tournament` - Create, register for, and manage fully automated coding tournaments.
-* `/botinfo` - View technical stats, server ping, and uptime.
+To play your bracket match, run `/tournament duel @opponent <rating>`. Your opponent gets Accept and Decline buttons. Accepting means you both agree on the difficulty. If you can't agree, an organiser starts the match with `/tournament admin_duel @player1 @player2 <rating>`, choosing the rating based on both players' ratings.
 
-## 🛠️ Self-Hosting & Setup
+The result goes to Challonge automatically when the match ends. If points and times are both equal, the match counts as a draw and has to be replayed.
 
-To run this bot on your own machine or server, you will need:
-* **Python 3.10+**
-* **PostgreSQL** (Running locally or hosted)
-* A Discord Bot Token (with `applications.commands` scope enabled)
-* A Challonge API Key (for tournament features)
+The format values are in `constants.py` (`DUEL_*`) if you need to change them.
 
-### 1. Clone the repository
-```bash
-git clone [https://github.com/iMayankGaurav/LockOut-Bot.git](https://github.com/iMayankGaurav/LockOut-Bot.git)
-cd LockOut-Bot
-```
+## Commands
 
-### 2. Install dependencies
-```bash
-pip install -r requirements.txt
-```
+Type `/` in Discord to see every command with its options. The ones you'll use most:
 
-### 3. Environment Variables
-Create a ```.env``` file in the root directory and populate it with your credentials:
-```
-    LOCKOUT_BOT_TOKEN=""
-    LOGGING_CHANNEL=""
-    DB_NAME=""
-    DB_USERNAME=""
-    DB_PASSWORD=""
-    CHALLONGE_KEY=""
-```
+| Command | What it does |
+|---|---|
+| `/handle identify <handle>` | Link your Codeforces handle. The bot asks you to set your Codeforces first name to a random string within 60 seconds, to prove the account is yours. |
+| `/handle set @user <handle>` | Link a handle for someone else (admin). |
+| `/tournament setup` | Create a tournament: single elimination, double elimination or Swiss (admin). |
+| `/tournament register` | Join the tournament before it starts. |
+| `/tournament begin` | First run creates the Challonge bracket and opens predictions. Second run starts the tournament (admin). |
+| `/tournament matches` | List the open bracket matches. |
+| `/tournament duel` / `admin_duel` | Start an official tournament match (see above). |
+| `/tournament forcewin <handle> <scores>` | Advance a player without a match, e.g. for a no-show (admin). |
+| `/tournament match_invalidate <n>` | Undo a reported result, along with the matches that depended on it (admin). |
+| `/match challenge @user <rating>` | Casual 1v1 match outside the tournament. |
+| `/round challenge @user ...` | Casual round for up to 5 players with your own problem count, ratings and points. |
+| `/match ranklist` | Server Elo leaderboard. |
 
-### 4. Run the bot
-```bash
-python main.py
-```
+"Admin" means the Manage Server permission or one of the roles listed in `ADMIN_PRIVILEGE_ROLES` in `constants.py`.
+
+A few maintenance commands use the `.` prefix and only work for the user IDs in `OWNERS` (`constants.py`):
+
+- `.update_db`: pull new problems from Codeforces.
+- `.updateratings`: refresh players' Codeforces ratings.
+- `.backup`: dump the database.
+- `.scrape_`: rebuild the list of problem setters, so nobody gets a problem they wrote.
+
+## Running it yourself
+
+You need Python 3.10 or newer, PostgreSQL running on `127.0.0.1:5432`, a Discord bot and a Challonge API key.
+
+1. Create a bot in the [Discord developer portal](https://discord.com/developers/applications).
+   - Turn on the **Message Content** intent. Match setup asks for some values in chat, and the bot won't connect without this intent.
+   - Invite the bot with the `bot` and `applications.commands` scopes.
+2. Create a PostgreSQL database and a user for the bot. The bot creates its own tables on first start.
+3. Install the dependencies:
+
+   ```bash
+   git clone https://github.com/Nightwings24/LockOut-Bot.git
+   cd LockOut-Bot
+   pip install -r requirements.txt
+   ```
+
+4. Create a `.env` file in the project folder:
+
+   ```
+   LOCKOUT_BOT_TOKEN=your-discord-bot-token
+   LOGGING_CHANNEL=id-of-a-channel-for-bot-logs
+   DB_NAME=lockout
+   DB_USERNAME=lockout
+   DB_PASSWORD=...
+   CHALLONGE_KEY=your-challonge-api-key
+   ```
+
+5. Put your Discord user ID in `OWNERS` in `constants.py`.
+6. Start the bot:
+
+   ```bash
+   python main.py
+   ```
+
+On first start the bot downloads the Codeforces problem set, which takes about 10 seconds. It skips problems whose names aren't in English. It also builds the problem-setter list in the background. After that:
+
+- Matches are checked every 20 seconds.
+- New problems are pulled every day at 08:00 IST.
+- Player ratings are refreshed every hour.
+- The database is backed up every 6 hours with `pg_dump`, so install the PostgreSQL client tools if you want backups.
+
+Errors and job status go to `LOGGING_CHANNEL`.
+
+## Credits
+
+- Original bot: [pseudocoder10/Lockout-Bot](https://github.com/pseudocoder10/Lockout-Bot), MIT licensed. See `LICENSE`.
+- Slash-command rewrite: [iMayankGaurav](https://github.com/iMayankGaurav/LockOut-Bot).
+- Inspired by the [TLE](https://github.com/cheran-senthil/TLE) bot and the lockout streams by ecnerwala and scott_wu.
+- Elo calculation is based on [FigBug/Multiplayer-ELO](https://github.com/FigBug/Multiplayer-ELO).
