@@ -8,8 +8,39 @@ from discord.ext import commands
 from humanfriendly import format_timespan as timeez
 
 from data import dbconn
-from utils import challonge_api, paginator, discord_, tournament_helper
+from utils import challonge_api, paginator, discord_, tournament_helper, codeforces
 from constants import BOT_INVITE, GITHUB_LINK, SERVER_INVITE, ADMIN_PRIVILEGE_ROLES
+from constants import DUEL_PROBLEM_COUNT, DUEL_POINTS, DUEL_RATING_STEP, DUEL_DURATION, DUEL_ACCEPT_TIMEOUT
+
+DUEL_LOWER_RATING = 800
+DUEL_UPPER_RATING = 3500 - DUEL_RATING_STEP * (DUEL_PROBLEM_COUNT - 1)
+
+
+class DuelAcceptView(discord.ui.View):
+    """Accept/Decline buttons that only the challenged player can use."""
+
+    def __init__(self, opponent: discord.Member):
+        super().__init__(timeout=DUEL_ACCEPT_TIMEOUT)
+        self.opponent = opponent
+        self.accepted = None
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.opponent.id:
+            await interaction.response.send_message("Only the challenged player can answer this.", ephemeral=True)
+            return False
+        return True
+
+    @discord.ui.button(label="Accept", style=discord.ButtonStyle.green)
+    async def accept(self, interaction: discord.Interaction, button: discord.ui.Button):
+        self.accepted = True
+        await interaction.response.edit_message(view=None)
+        self.stop()
+
+    @discord.ui.button(label="Decline", style=discord.ButtonStyle.red)
+    async def decline(self, interaction: discord.Interaction, button: discord.ui.Button):
+        self.accepted = False
+        await interaction.response.edit_message(view=None)
+        self.stop()
 
 MAX_REGISTRANTS = 256
 
@@ -44,7 +75,7 @@ class Tournament(commands.GroupCog, name="tournament"):
             ["How to setup a tournament?", "Use `/tournament setup` and fill in the type and name parameters."],
             ["How to register/unregister?", "Use `/tournament register` and `/tournament unregister`. Admins can use `/tournament force_unregister`."],
             ["How to start the tournament?", "Use `/tournament begin`"],
-            ["How to compete once started?", "Use `/round challenge`. The bot will ask if you want it counted in the tournament."],
+            ["How to compete once started?", "Use `/tournament duel @opponent <rating>`. Your opponent accepts to agree on the difficulty; if you can't agree, an organiser starts it with `/tournament admin_duel`."],
             ["What if an opponent doesn't show up?", "Admins can use `/tournament forcewin <handle> <scores>`."],
             ["What if the bot gives victory to the wrong user?", "Admins can use `/tournament match_invalidate <match_number>`."]
         ]
@@ -230,7 +261,7 @@ class Tournament(commands.GroupCog, name="tournament"):
             self.db.update_tournament_params(tournament_info.id, tournament_info.url, 2, interaction.guild.id)
 
             desc = f"The tournament has officially begun! View brackets [here](https://challonge.com/{tournament_info.url})\n\n"
-            desc += "To play matches, use the `/round challenge` command. The bot will automatically link it to the tournament.\n\n"
+            desc += "To play your bracket match, use `/tournament duel @opponent <rating>`. The result is reported to the bracket automatically.\n\n"
             desc += "**Useful Commands**:\n"
             desc += "`/tournament matches`: View upcoming brackets\n"
             desc += "`/tournament forcewin`: Manually push a user through bracket\n"
@@ -285,6 +316,86 @@ class Tournament(commands.GroupCog, name="tournament"):
             return await interaction.followup.send("No open matches currently.")
 
         await paginator.Paginator(content, ["Upcoming Matches"], f"View all at challonge.com/{tournament_info.url}", 10).paginate(interaction, self.client)
+
+    # --- Official tournament match (rulebook format) ---
+    async def _duel_problems(self, interaction, player1, player2, rating):
+        """Validate a tournament duel. Returns (ratings, None) or (None, error message)."""
+        if player1.id == player2.id:
+            return None, "Players must be different."
+        if not (DUEL_LOWER_RATING <= rating <= DUEL_UPPER_RATING):
+            return None, f"Base rating must be between {DUEL_LOWER_RATING} and {DUEL_UPPER_RATING}."
+        tournament_info = self.db.get_tournament_info(interaction.guild.id)
+        if not tournament_info or tournament_info.status != 2:
+            return None, "The tournament has not officially started."
+        for u in (player1, player2):
+            if not self.db.get_handle(interaction.guild.id, u.id):
+                return None, f"Handle for {u.display_name} is not set."
+            if self.db.in_a_round(interaction.guild.id, u.id) or self.db.in_a_match(interaction.guild.id, u.id):
+                return None, f"{u.display_name} is already in a match or round."
+        if not await tournament_helper.is_a_match(interaction.guild.id, player1.id, player2.id, self.api, self.db):
+            return None, f"{player1.display_name} and {player2.display_name} do not have an open match in the bracket."
+        rating -= rating % DUEL_RATING_STEP
+        return [rating + i * DUEL_RATING_STEP for i in range(DUEL_PROBLEM_COUNT)], None
+
+    async def _start_duel(self, interaction, player1, player2, ratings, header):
+        """Pick problems and start the duel as a tournament round. interaction must already be deferred/answered."""
+        handles = [self.db.get_handle(interaction.guild.id, u.id) for u in (player1, player2)]
+        probs = await codeforces.find_problems(handles, ratings)
+        if not probs[0]:
+            return await interaction.channel.send(f"Could not start the match: {probs[1]}")
+        # Re-check: either player may have joined something while problems were being fetched
+        for u in (player1, player2):
+            if self.db.in_a_round(interaction.guild.id, u.id) or self.db.in_a_match(interaction.guild.id, u.id):
+                return await interaction.channel.send(f"Could not start the match: {u.display_name} is already in a match or round.")
+        # A round with repeat=0 and tournament=1: the round engine ranks by points, then by
+        # time of last score, and reports the result to Challonge when it ends.
+        self.db.add_to_ongoing_round(interaction, [player1, player2], ratings, DUEL_POINTS, probs[1],
+                                     DUEL_DURATION, 0, [], 1)
+        round_info = self.db.get_round_info(interaction.guild.id, player1.id)
+        await interaction.channel.send(content=f"{header}\n{player1.mention} vs {player2.mention} — "
+                                               f"{DUEL_DURATION} minutes, good luck!",
+                                       embed=discord_.round_problems_embed(round_info))
+
+    @app_commands.command(name="duel", description="Challenge your bracket opponent to the official tournament match")
+    @app_commands.describe(opponent="Your opponent in the bracket",
+                           rating="Rating of the easiest problem; the 5 problems go up by 100 each")
+    async def duel(self, interaction: discord.Interaction, opponent: discord.Member, rating: int):
+        # The bracket check calls Challonge, which can take longer than Discord's 3-second reply window
+        await interaction.response.defer()
+        ratings, error = await self._duel_problems(interaction, interaction.user, opponent, rating)
+        if error:
+            return await interaction.followup.send(error)
+
+        view = DuelAcceptView(opponent)
+        await interaction.followup.send(
+            f"{opponent.mention}, {interaction.user.mention} challenges you to your tournament match.\n"
+            f"Problem ratings: **{', '.join(map(str, ratings))}** | Points: **{', '.join(map(str, DUEL_POINTS))}** | "
+            f"Duration: **{DUEL_DURATION} min**\n"
+            f"Accept within {DUEL_ACCEPT_TIMEOUT} seconds if you agree on the difficulty.",
+            view=view)
+        await view.wait()
+
+        if view.accepted is None:
+            return await interaction.followup.send("Challenge expired. Try again, or ask an organiser to use `/tournament admin_duel`.")
+        if not view.accepted:
+            return await interaction.followup.send(
+                f"{opponent.mention} declined. If you cannot agree on the difficulty, an organiser will pick it "
+                f"based on both players' ratings with `/tournament admin_duel`.")
+        await self._start_duel(interaction, interaction.user, opponent, ratings, "Tournament match accepted!")
+
+    @app_commands.command(name="admin_duel", description="Start an official tournament match with a chosen difficulty (Admin)")
+    @app_commands.describe(player1="First player", player2="Second player",
+                           rating="Rating of the easiest problem; the 5 problems go up by 100 each")
+    async def admin_duel(self, interaction: discord.Interaction, player1: discord.Member, player2: discord.Member, rating: int):
+        if not discord_.has_admin_privilege(interaction):
+            return await interaction.response.send_message("Admin privileges required.", ephemeral=True)
+        await interaction.response.defer()
+        ratings, error = await self._duel_problems(interaction, player1, player2, rating)
+        if error:
+            return await interaction.followup.send(error)
+        await interaction.followup.send(f"Starting tournament match (ratings {', '.join(map(str, ratings))})...")
+        await self._start_duel(interaction, player1, player2, ratings,
+                               f"Tournament match started by organiser {interaction.user.mention}.")
 
     @app_commands.command(name="forcewin", description="Grant victory to a user manually")
     @app_commands.describe(handle="Winner's Handle", winner_score="Points scored by winner", loser_score="Points scored by loser")
