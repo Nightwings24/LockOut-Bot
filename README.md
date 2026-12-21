@@ -17,7 +17,7 @@ Tournament matches follow the CP Royale format:
 
 To play your bracket match, run `/tournament duel @opponent <rating>`. Your opponent gets Accept and Decline buttons. Accepting means you both agree on the difficulty. If you can't agree, an organiser starts the match with `/tournament admin_duel @player1 @player2 <rating>`, choosing the rating based on both players' ratings.
 
-When the match ends, the bot posts the final score and the winner, and says when a tie on points was decided by time.
+When the match ends, the bot posts the final score and the winner, and says when a tie on points was decided by time. It then posts a recap: every solve with the minute it came in, and a chart of both players' points over the match.
 
 If you set up the tournament in the bot (`/tournament setup` and `/tournament begin`), it creates the Challonge bracket, checks that the two players are paired in it, and reports each result there automatically. If no tournament is set up in the bot, `duel` and `admin_duel` still work as standalone matches, and organisers record the results on Challonge themselves. If points and times are both equal, the match is a draw and has to be replayed.
 
@@ -44,6 +44,8 @@ Type `/` in Discord to see every command with its options. The ones you'll use m
 | `/match challenge @user <rating>` | Casual 1v1 match outside the tournament. |
 | `/round challenge @user ...` | Casual round for up to 5 players with your own problem count, ratings and points. |
 | `/match ranklist` | Server Elo leaderboard. |
+| `/profile [@user] [opponent]` | Matches played, wins/draws/losses, average points, hardest and fastest solve. With `opponent`, the head-to-head record. |
+| `/practice [rating] [duration]` | Solo practice in the tournament format (5 problems, 100 to 500 points), new problems only, no rating change. With no rating, it starts a bit below your Codeforces rating. |
 
 Players can't cancel a match they're in; only solo practice rounds can be cancelled by the player.
 

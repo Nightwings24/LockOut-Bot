@@ -499,7 +499,7 @@ class DbConn:
             query = f"""
                         SELECT * FROM finished
                         WHERE
-                        guild = %s AND p1_id = %s or p2_id = %s
+                        guild = %s AND (p1_id = %s OR p2_id = %s)
                         ORDER BY time DESC
                     """
             curr = self.conn.cursor()

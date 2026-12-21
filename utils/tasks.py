@@ -11,7 +11,7 @@ from operator import itemgetter
 
 from data import dbconn
 from constants import BACKUP_DIR
-from utils import updation, discord_, elo, cf_api, tournament_helper, challonge_api, fairness
+from utils import updation, discord_, elo, cf_api, tournament_helper, challonge_api, fairness, recap
 from constants import FAST_SOLVE_ALERTS
 
 
@@ -217,12 +217,17 @@ async def update_rounds(client):
                 ranklist = updation.round_score(list(map(int, round_info.users.split())),
                                                 list(map(int, round_info.status.split())),
                                                 list(map(int, round_info.times.split())))
-                eloChanges = elo.calculateChanges([[(await discord_.fetch_member(guild, user.id)), user.rank,
-                                                    db.get_match_rating(round_info.guild, user.id)[-1]] for user in
-                                                   ranklist])
-
-                for id in list(map(int, round_info.users.split())):
-                    db.add_rating_update(round_info.guild, id, eloChanges[id][0])
+                solo = len(ranklist) == 1
+                if solo:
+                    # Practice: no rating change
+                    current = db.get_match_rating(round_info.guild, ranklist[0].id)[-1]
+                    eloChanges = {ranklist[0].id: [current, 0]}
+                else:
+                    eloChanges = elo.calculateChanges([[(await discord_.fetch_member(guild, user.id)), user.rank,
+                                                        db.get_match_rating(round_info.guild, user.id)[-1]] for user in
+                                                       ranklist])
+                    for id in list(map(int, round_info.users.split())):
+                        db.add_rating_update(round_info.guild, id, eloChanges[id][0])
 
                 db.delete_round(round_info.guild, round_info.users)
                 db.add_to_finished_rounds(round_info)
@@ -238,7 +243,7 @@ async def update_rounds(client):
                 embed.add_field(name="Position", value=pos)
                 embed.add_field(name="User", value=name)
                 embed.add_field(name="Rating changes", value=ratingChange)
-                embed.set_author(name=f"Round over! Final standings")
+                embed.set_author(name="Practice over!" if solo else "Round over! Final standings")
                 if len(ranklist) >= 2:
                     top, second = ranklist[0], ranklist[1]
                     top_handle, second_handle = db.get_handle(round_info.guild, top.id), db.get_handle(round_info.guild, second.id)
@@ -250,6 +255,14 @@ async def update_rounds(client):
                             result += " (equal points, decided by time of last solve)"
                     embed.set_footer(text=result)
                 await channel.send(embed=embed)
+
+                try:
+                    recap_embed, chart = await asyncio.to_thread(recap.build_recap, round_info)
+                    if recap_embed:
+                        await channel.send(embed=recap_embed, file=discord.File(chart, filename="recap.png"))
+                except Exception:
+                    logging_channel = await client.fetch_channel(os.environ.get("LOGGING_CHANNEL"))
+                    await logging_channel.send(f"Could not post match recap: ```{traceback.format_exc()[-1800:]}```")
 
                 if round_info.tournament == 1:
                     tournament_info = db.get_tournament_info(round_info.guild)
