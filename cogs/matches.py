@@ -10,7 +10,7 @@ from operator import itemgetter
 from io import BytesIO
 
 from data import dbconn
-from utils import cf_api, paginator, discord_, codeforces, updation, elo
+from utils import cf_api, paginator, discord_, codeforces, updation, elo, tasks
 from constants import BOT_INVITE, GITHUB_LINK, SERVER_INVITE
 
 # THESE LIVE HERE, NOT IN CONSTANTS.PY!
@@ -334,7 +334,7 @@ class Matches(commands.GroupCog, name="match"):
     @app_commands.command(name="update", description="Manually force a match status update for the server")
     async def update_cmd(self, interaction: discord.Interaction):
         await interaction.response.send_message("Manually triggering a match update check...")
-        await updation.update_matches(self.client)
+        await tasks.update_matches(self.client)
         await interaction.followup.send("Update check complete.", ephemeral=True)
 
 

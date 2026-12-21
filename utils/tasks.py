@@ -3,6 +3,7 @@ import discord
 import time
 import traceback
 import asyncio
+import subprocess
 
 from datetime import date
 from operator import itemgetter
@@ -178,8 +179,15 @@ async def create_backup(client):
         if not os.path.isdir(BACKUP_DIR):
             os.mkdir(BACKUP_DIR)
         filename = f"lockout_backup_{date.today().strftime('%d_%m_%y')}_{int(time.time())}"
-        command = f"pg_dump --dbname=postgresql://{os.environ.get('DB_USERNAME')}:{os.environ.get('DB_PASSWORD')}@127.0.0.1:5432/{os.environ.get('DB_NAME')} > {BACKUP_DIR+filename}.bak"
-        os.system(command)
+        # Password goes through the environment, not the command line, so it is not visible in the process list
+        env = dict(os.environ, PGPASSWORD=os.environ.get('DB_PASSWORD', ''))
+        result = await asyncio.to_thread(
+            subprocess.run,
+            ["pg_dump", "-h", "127.0.0.1", "-p", "5432", "-U", os.environ.get('DB_USERNAME', ''),
+             "-d", os.environ.get('DB_NAME', ''), "-f", os.path.join(BACKUP_DIR, f"{filename}.bak")],
+            env=env, capture_output=True, text=True)
+        if result.returncode != 0:
+            raise RuntimeError(f"pg_dump failed: {result.stderr.strip()}")
         await logging_channel.send("Backup taken successfully")
     except Exception as e:
         await logging_channel.send(f"Failed to take backup: {str(traceback.format_exc())}")
@@ -232,8 +240,8 @@ async def update_problemset(client):
     logging_channel = await client.fetch_channel(os.environ.get("LOGGING_CHANNEL"))
     await logging_channel.send("Attempting to update problemset...")
 
-    contest_id = [x[0] for x in db.get_contests_id()]
-    problem_id = [x.id for x in db.get_problems()]
+    contest_id = {x[0] for x in db.get_contests_id()}
+    problem_id = {x.id for x in db.get_problems()}
     contest_list = await cf.get_contest_list()
     problem_list = await cf.get_problem_list()
 
@@ -248,10 +256,12 @@ async def update_problemset(client):
                 con_cnt += 1
                 db.add_contest(contest['id'], contest['name'])
 
+        new_problems = []
         for problem in problem_list:
             if problem['contestId'] in mapping and not isNonStandard(mapping[problem['contestId']]) and 'rating' in problem and problem['contestId'] not in problem_id:
-                prob_cnt += 1
-                db.add_problem(problem['contestId'], problem['index'], problem['name'], problem['type'], problem['rating'])
+                new_problems.append((problem['contestId'], problem['index'], problem['name'], problem['type'], problem['rating']))
+        # One transaction for the whole batch (~10k rows on a fresh database); non-English names are skipped
+        prob_cnt = db.add_problems(new_problems)
         await logging_channel.send(f"Problemset Updated, added {con_cnt} new contests and {prob_cnt} new problems")
     except Exception as e:
         await logging_channel.send(f"Error while updating problemset: {str(traceback.format_exc())}")
@@ -261,7 +271,8 @@ async def scrape_authors(client):
     logging_channel = await client.fetch_channel(os.environ.get("LOGGING_CHANNEL"))
     await logging_channel.send("Scraping contest author list...")
     try:
-        scraper.run()
+        # The scraper uses blocking urllib calls; run it off the event loop
+        await asyncio.to_thread(scraper.run)
         await logging_channel.send("Done")
     except Exception as e:
         await logging_channel.send(f"Error while scraping {str(traceback.format_exc())}")

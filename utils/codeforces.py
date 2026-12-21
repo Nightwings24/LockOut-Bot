@@ -11,11 +11,10 @@ cf = cf_api.CodeforcesAPI()
 authors = None
 
 
-def isNonStandard(id):
+def isNonStandard(contest_name):
     names = [
         'wild', 'fools', 'unrated', 'surprise', 'unknown', 'friday', 'q#', 'testing',
         'marathon', 'kotlin', 'onsite', 'experimental', 'abbyy']
-    contest_name = db.get_contest_name(id)
     for x in names:
         if x in contest_name.lower():
             return True
@@ -32,15 +31,20 @@ def isAuthor(handles, problem):
 
 
 def filter_problems(all_problems, user_problems, handles):
-    with open('./data/authors.json') as f:
-        global authors
-        authors = json.load(f)
+    global authors
+    # authors.json is produced by the weekly scraper; a fresh install (or a failed scrape) has none yet
+    try:
+        with open('./data/authors.json') as f:
+            authors = json.load(f)
+    except (OSError, ValueError):
+        authors = {}
+    contest_names = db.get_contest_names()
     unsolved = []
     names = [x.name for x in user_problems]
     names.sort()
 
     for problem in all_problems:
-        if isNonStandard(problem.id) or isAuthor(handles, problem):
+        if isNonStandard(contest_names.get(problem.id, "")) or isAuthor(handles, problem):
             continue
 
         found = False

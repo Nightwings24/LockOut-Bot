@@ -1,6 +1,12 @@
 import discord
 import os
+import asyncio
 import datetime
+
+from dotenv import load_dotenv
+
+# Load .env before importing modules that read environment variables
+load_dotenv()
 
 from discord.ext.commands import Bot, when_mentioned_or
 from discord import app_commands  # NEW: Required for slash command error handling
@@ -17,22 +23,34 @@ intents.members = False
 client = Bot(case_insensitive=True, description="Lockout Bot", command_prefix=when_mentioned_or("."), intents=intents)
 
 logging_channel = None
+scheduler = None
 
 
 @client.event
 async def on_ready():
     await client.change_presence(activity=discord.Game(name="in matches ⚔️"))
-    global logging_channel
+    global logging_channel, scheduler
     logging_channel = await client.fetch_channel(os.environ.get("LOGGING_CHANNEL"))
     await logging_channel.send(f"Bot ready")
 
+    # on_ready fires again after every reconnect; set the scheduler up only once
+    if scheduler is not None:
+        return
+
     scheduler = AsyncIOScheduler()
-    scheduler.add_job(update, 'interval', seconds=AUTO_UPDATE_TIME)
+    scheduler.add_job(update, 'interval', seconds=AUTO_UPDATE_TIME, max_instances=1, coalesce=True)
     scheduler.add_job(tasks.create_backup, CronTrigger(hour="0, 6, 12, 18", timezone="Asia/Kolkata"), [client])
     scheduler.add_job(tasks.update_ratings, CronTrigger(minute="30", timezone="Asia/Kolkata"), [client])
     scheduler.add_job(tasks.update_problemset, CronTrigger(hour="8", timezone="Asia/Kolkata"), [client])
     scheduler.add_job(tasks.scrape_authors, CronTrigger(day_of_week="0", timezone="Asia/Kolkata"), [client])
     scheduler.start()
+
+    # A fresh database has no problems, so no match can start until the daily job runs
+    if tasks.db.get_count("problems") == 0:
+        await tasks.update_problemset(client)
+    # Author list is used to avoid giving a player a problem they set; build it on first start
+    if not os.path.exists("./data/authors.json"):
+        asyncio.create_task(tasks.scrape_authors(client))
 
 
 async def update():

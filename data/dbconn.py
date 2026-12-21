@@ -1,4 +1,5 @@
 import psycopg2
+from psycopg2.extras import execute_values
 import os
 import time
 
@@ -387,8 +388,8 @@ class DbConn:
         data = curr.fetchone()
         curr.close()
         #  print(id)
-        if len(data) == 0:
-            return "69"
+        if not data:
+            return ""
         return data[0]
 
     def add_to_ongoing(self, challenge_info, time, problems):
@@ -704,7 +705,8 @@ class DbConn:
         return data
 
     def add_problem(self, id, index, name, type, rating):
-        if not name.isascii():
+        # Skip problems whose name is not plain English (e.g. Cyrillic-only statements)
+        if name.isascii():
             query = f"""
                         INSERT INTO problems
                         (id, index, name, type, rating)
@@ -715,6 +717,29 @@ class DbConn:
             curr.execute(query, (id, index, name, type, rating))
             self.conn.commit()
             curr.close()
+
+    def add_problems(self, problems):
+        # problems: list of (id, index, name, type, rating); one transaction for the whole batch
+        rows = [p for p in problems if p[2].isascii()]
+        if not rows:
+            return 0
+        query = """
+                    INSERT INTO problems
+                    (id, index, name, type, rating)
+                    VALUES %s
+                """
+        curr = self.conn.cursor()
+        execute_values(curr, query, rows)
+        self.conn.commit()
+        curr.close()
+        return len(rows)
+
+    def get_contest_names(self):
+        curr = self.conn.cursor()
+        curr.execute("SELECT id, name FROM contests")
+        data = curr.fetchall()
+        curr.close()
+        return {x[0]: x[1] for x in data}
 
     def add_contest(self, id, name):
         query = f"""

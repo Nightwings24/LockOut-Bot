@@ -10,7 +10,7 @@ from discord.ext import commands
 from discord.ext.commands import BucketType
 
 from data import dbconn
-from utils import cf_api, discord_, codeforces, updation, elo, tournament_helper, challonge_api, paginator
+from utils import cf_api, discord_, codeforces, updation, elo, tournament_helper, challonge_api, paginator, tasks
 from constants import AUTO_UPDATE_TIME, ADMIN_PRIVILEGE_ROLES
 
 MAX_ROUND_USERS = 5
@@ -177,7 +177,8 @@ class Round(commands.GroupCog, name="round"):
     @app_commands.command(name="update", description="Manually update round standings")
     async def update_cmd(self, interaction: discord.Interaction):
         await interaction.response.send_message("Updating server rounds...")
-        await updation.update_rounds(self.client)
+        await tasks.update_rounds(self.client)
+        await interaction.followup.send("Update check complete.", ephemeral=True)
 
 async def setup(client):
     await client.add_cog(Round(client))
