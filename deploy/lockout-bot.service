@@ -1,0 +1,20 @@
+# Runs the bot without Docker and restarts it if it stops.
+# Change User and WorkingDirectory, copy to /etc/systemd/system/, then:
+#   sudo systemctl daemon-reload && sudo systemctl enable --now lockout-bot
+# Logs: journalctl -u lockout-bot -f
+[Unit]
+Description=Lockout Discord bot
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=lockout
+WorkingDirectory=/opt/LockOut-Bot
+ExecStart=/opt/LockOut-Bot/.venv/bin/python main.py
+Environment=PYTHONUNBUFFERED=1
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

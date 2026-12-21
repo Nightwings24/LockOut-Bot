@@ -59,7 +59,7 @@ A few maintenance commands use the `.` prefix and only work for the user IDs in 
 
 ## Running it yourself
 
-You need Python 3.10 or newer, PostgreSQL running on `127.0.0.1:5432`, a Discord bot and a Challonge API key.
+You need a Discord bot, and either Docker or Python 3.10+ with PostgreSQL. A Challonge API key is only needed if the bot runs the bracket (`/tournament setup`).
 
 1. Create a bot in the [Discord developer portal](https://discord.com/developers/applications).
    - Turn on the **Message Content** intent. Match setup asks for some values in chat, and the bot won't connect without this intent.
@@ -82,6 +82,9 @@ You need Python 3.10 or newer, PostgreSQL running on `127.0.0.1:5432`, a Discord
    DB_USERNAME=lockout
    DB_PASSWORD=...
    CHALLONGE_KEY=your-challonge-api-key
+   # Where PostgreSQL runs, if not 127.0.0.1:5432
+   DB_HOST=
+   DB_PORT=
    ```
 
    Optional:
@@ -91,6 +94,8 @@ You need Python 3.10 or newer, PostgreSQL running on `127.0.0.1:5432`, a Discord
    ALERT_CHANNEL=
    # Only pick problems from contests held in or after this year
    PROBLEM_MIN_YEAR=2018
+   # Seconds between Codeforces API requests (default 0.5)
+   CF_API_MIN_INTERVAL=
    ```
 
 5. Put your Discord user ID in `OWNERS` in `constants.py`.
@@ -99,6 +104,19 @@ You need Python 3.10 or newer, PostgreSQL running on `127.0.0.1:5432`, a Discord
    ```bash
    python main.py
    ```
+
+   To keep it running on a server and restart it after a crash or reboot, use the systemd unit in `deploy/lockout-bot.service` (instructions are at the top of the file).
+
+### With Docker
+
+`compose.yaml` runs the bot and PostgreSQL together, so steps 2, 3 and 6 above aren't needed. Fill in `.env` as in step 4 (leave `DB_HOST` and `DB_PORT` out), set `OWNERS`, then:
+
+```bash
+docker compose up -d --build
+docker compose logs -f bot
+```
+
+The database is kept in a Docker volume, and backups are written to `data/backup` on the host. After pulling new code, run `docker compose up -d --build` again.
 
 On first start the bot downloads the Codeforces problem set, which takes about 10 seconds. It skips problems whose names aren't in English. After that:
 

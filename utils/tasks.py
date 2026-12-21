@@ -310,7 +310,7 @@ async def create_backup(client):
         env = dict(os.environ, PGPASSWORD=os.environ.get('DB_PASSWORD', ''))
         result = await asyncio.to_thread(
             subprocess.run,
-            ["pg_dump", "-h", "127.0.0.1", "-p", "5432", "-U", os.environ.get('DB_USERNAME', ''),
+            ["pg_dump", "-h", os.environ.get("DB_HOST") or "127.0.0.1", "-p", os.environ.get("DB_PORT") or "5432", "-U", os.environ.get('DB_USERNAME', ''),
              "-d", os.environ.get('DB_NAME', ''), "-f", os.path.join(BACKUP_DIR, f"{filename}.bak")],
             env=env, capture_output=True, text=True)
         if result.returncode != 0:
