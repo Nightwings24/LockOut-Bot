@@ -71,12 +71,10 @@ class CodeforcesAPI:
             Problem = namedtuple('Problem', 'id index name type rating, sub_time, verdict')
             for x in response['result']:
                 y = x['problem']
-                if 'rating' not in y:
-                    continue
-                if 'verdict' not in x:
-                    x['verdict'] = None
-                data.append(Problem(y['contestId'], y['index'], y['name'], y['type'], y['rating'],
-                                    x['creationTimeSeconds'], x['verdict']))
+                # Keep submissions to unrated problems too (gym, unrated copies of a problem): a player
+                # who tried a problem anywhere must not get it again under another contest ID
+                data.append(Problem(y.get('contestId'), y['index'], y['name'], y.get('type'), y.get('rating'),
+                                    x['creationTimeSeconds'], x.get('verdict')))
             return [True, data]
         except Exception as e:
             return [False, str(e)]
