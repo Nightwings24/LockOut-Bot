@@ -1,6 +1,5 @@
 import discord
 import os
-import asyncio
 import datetime
 
 from dotenv import load_dotenv
@@ -42,15 +41,11 @@ async def on_ready():
     scheduler.add_job(tasks.create_backup, CronTrigger(hour="0, 6, 12, 18", timezone="Asia/Kolkata"), [client])
     scheduler.add_job(tasks.update_ratings, CronTrigger(minute="30", timezone="Asia/Kolkata"), [client])
     scheduler.add_job(tasks.update_problemset, CronTrigger(hour="8", timezone="Asia/Kolkata"), [client])
-    scheduler.add_job(tasks.scrape_authors, CronTrigger(day_of_week="0", timezone="Asia/Kolkata"), [client])
     scheduler.start()
 
     # A fresh database has no problems, so no match can start until the daily job runs
     if tasks.db.get_count("problems") == 0:
         await tasks.update_problemset(client)
-    # Author list is used to avoid giving a player a problem they set; build it on first start
-    if not os.path.exists("./data/authors.json"):
-        asyncio.create_task(tasks.scrape_authors(client))
 
 
 async def update():

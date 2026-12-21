@@ -43,13 +43,6 @@ class Misc(commands.Cog):
         await tasks.create_backup(self.client)
         await ctx.send(embed=discord.Embed(description="Backup taken", color=discord.Color.green()))
 
-    @commands.command(name="scrape_", hidden=True)
-    async def scrape_(self, ctx):
-        if ctx.author.id not in OWNERS: return
-        await ctx.send(embed=discord.Embed(description="Scraping problem author list...", color=discord.Color.green()))
-        await tasks.scrape_authors(self.client)
-        await ctx.send(embed=discord.Embed(description="Done", color=discord.Color.green()))
-
     # --- PUBLIC SLASH COMMANDS ---
 
     @app_commands.command(name="botinfo", description="View technical stats and information about the Lockout Bot")

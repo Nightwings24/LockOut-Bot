@@ -22,17 +22,16 @@ def isNonStandard(contest_name):
 
 
 def isAuthor(handles, problem):
-    if str(problem.id) not in authors:
+    setters = authors.get(str(problem.id))
+    if not setters:
         return False
-    for handle in handles:
-        if handle in authors[str(problem.id)]:
-            return True
-    return False
+    setters = {h.lower() for h in setters}
+    return any(handle.lower() in setters for handle in handles)
 
 
 def filter_problems(all_problems, user_problems, handles):
     global authors
-    # authors.json is produced by the weekly scraper; a fresh install (or a failed scrape) has none yet
+    # Optional hand-written list of contest setters (see README); without it nobody is filtered as a setter
     try:
         with open('./data/authors.json') as f:
             authors = json.load(f)

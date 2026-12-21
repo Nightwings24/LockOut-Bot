@@ -1,6 +1,5 @@
 APScheduler
 aiohttp
-beautifulsoup4
 discord.py
 humanfriendly
 matplotlib

@@ -10,7 +10,7 @@ from operator import itemgetter
 
 from data import dbconn
 from constants import BACKUP_DIR
-from utils import updation, discord_, elo, cf_api, scraper, tournament_helper, challonge_api
+from utils import updation, discord_, elo, cf_api, tournament_helper, challonge_api
 
 
 db = dbconn.DbConn()
@@ -275,19 +275,3 @@ async def update_problemset(client):
         await logging_channel.send(f"Problemset Updated, added {con_cnt} new contests and {prob_cnt} new problems")
     except Exception as e:
         await logging_channel.send(f"Error while updating problemset: ```{traceback.format_exc()[-1800:]}```")
-
-
-async def scrape_authors(client):
-    logging_channel = await client.fetch_channel(os.environ.get("LOGGING_CHANNEL"))
-    await logging_channel.send("Scraping contest author list...")
-    try:
-        # The scraper uses blocking urllib calls; run it off the event loop
-        await asyncio.to_thread(scraper.run)
-        await logging_channel.send("Done")
-    except Exception as e:
-        # Codeforces often blocks this page for bots; matches still work, only the setter filter is skipped
-        await logging_channel.send(f"Could not scrape the contest author list ({e}). Problem setters will not be filtered out.")
-
-
-
-

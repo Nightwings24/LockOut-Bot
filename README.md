@@ -50,7 +50,6 @@ A few maintenance commands use the `.` prefix and only work for the user IDs in 
 - `.update_db`: pull new problems from Codeforces.
 - `.updateratings`: refresh players' Codeforces ratings.
 - `.backup`: dump the database.
-- `.scrape_`: rebuild the list of problem setters, so nobody gets a problem they wrote.
 
 ## Running it yourself
 
@@ -86,7 +85,7 @@ You need Python 3.10 or newer, PostgreSQL running on `127.0.0.1:5432`, a Discord
    python main.py
    ```
 
-On first start the bot downloads the Codeforces problem set, which takes about 10 seconds. It skips problems whose names aren't in English. It also builds the problem-setter list in the background. After that:
+On first start the bot downloads the Codeforces problem set, which takes about 10 seconds. It skips problems whose names aren't in English. After that:
 
 - Matches are checked every 20 seconds.
 - New problems are pulled every day at 08:00 IST.
@@ -94,6 +93,19 @@ On first start the bot downloads the Codeforces problem set, which takes about 1
 - The database is backed up every 6 hours with `pg_dump`, so install the PostgreSQL client tools if you want backups.
 
 Errors and job status go to `LOGGING_CHANNEL`.
+
+### Excluding problem setters
+
+The bot never gives a player a problem that either player has already submitted to. If a participant has set Codeforces rounds, you can also keep problems from those contests out of their matches. Create `data/authors.json` mapping contest IDs to the setters' handles:
+
+```json
+{
+  "1915": ["some_setter", "another_setter"],
+  "1986": ["some_setter"]
+}
+```
+
+The file is read each time a match picks problems, so changes apply without a restart. Without the file, no contests are excluded.
 
 ## Credits
 
