@@ -36,12 +36,16 @@ Type `/` in Discord to see every command with its options. The ones you'll use m
 | `/tournament register` | Join the tournament before it starts. |
 | `/tournament begin` | First run creates the Challonge bracket and opens predictions. Second run starts the tournament (admin). |
 | `/tournament matches` | List the open bracket matches. |
+| `/tournament live` | Every match running in the server: players, score, problems left, end time and channel. |
+| `/tournament void @player [replay] [reason]` | Cancel a running match with no result or rating change, e.g. after a judge problem. With `replay`, it restarts at once with the same settings and fresh problems (admin). |
 | `/tournament duel` / `admin_duel` | Start an official tournament match (see above). |
 | `/tournament forcewin <handle> <scores>` | Advance a player without a match, e.g. for a no-show (admin). |
 | `/tournament match_invalidate <n>` | Undo a reported result, along with the matches that depended on it (admin). |
 | `/match challenge @user <rating>` | Casual 1v1 match outside the tournament. |
 | `/round challenge @user ...` | Casual round for up to 5 players with your own problem count, ratings and points. |
 | `/match ranklist` | Server Elo leaderboard. |
+
+Players can't cancel a match they're in; only solo practice rounds can be cancelled by the player.
 
 "Admin" means the Manage Server permission or one of the roles listed in `ADMIN_PRIVILEGE_ROLES` in `constants.py`.
 

@@ -155,8 +155,12 @@ class Round(commands.GroupCog, name="round"):
         
         if not self.db.in_a_round(interaction.guild.id, target.id):
             return await interaction.response.send_message("User is not in a round.", ephemeral=True)
-        
-        self.db.delete_round(interaction.guild.id, target.id)
+        # A player losing a match must not be able to cancel it; only solo rounds can be cancelled by the player
+        round_info = self.db.get_round_info(interaction.guild.id, target.id)
+        if len(round_info.users.split()) > 1 and not discord_.has_admin_privilege(interaction):
+            return await interaction.response.send_message("Only organisers can cancel a round with other players. Ask one to use `/tournament void`.", ephemeral=True)
+
+        self.db.delete_round(interaction.guild.id, round_info.users)
         await interaction.response.send_message("Round deleted.")
 
     @app_commands.command(name="recent", description="Show recent rounds")

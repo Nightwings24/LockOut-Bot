@@ -2,13 +2,14 @@ import discord
 import asyncio
 import os
 import time
+import types
 
 from discord import app_commands
 from discord.ext import commands
 from humanfriendly import format_timespan as timeez
 
 from data import dbconn
-from utils import challonge_api, paginator, discord_, tournament_helper, codeforces
+from utils import challonge_api, paginator, discord_, tournament_helper, codeforces, updation
 from constants import BOT_INVITE, GITHUB_LINK, SERVER_INVITE, ADMIN_PRIVILEGE_ROLES
 from constants import DUEL_PROBLEM_COUNT, DUEL_POINTS, DUEL_RATING_STEP, DUEL_DURATION, DUEL_ACCEPT_TIMEOUT
 
@@ -404,6 +405,85 @@ class Tournament(commands.GroupCog, name="tournament"):
         await interaction.followup.send(f"Starting tournament match (ratings {', '.join(map(str, ratings))})...")
         await self._start_duel(interaction, player1, player2, ratings, linked,
                                f"Tournament match started by organiser {interaction.user.mention}.")
+
+    # --- Organiser overview and match control ---
+    @app_commands.command(name="live", description="Show every match running in this server")
+    async def live(self, interaction: discord.Interaction):
+        guild_id = interaction.guild.id
+        now = int(time.time())
+        lines = []
+        for r in self.db.get_all_rounds(guild_id):
+            users = list(map(int, r.users.split()))
+            ranks = updation.round_score(users, list(map(int, r.status.split())), list(map(int, r.times.split())))
+            players = " vs ".join(f"**{self.db.get_handle(guild_id, u.id)}** {u.points}" for u in ranks)
+            left = r.time + 60 * r.duration - now
+            remaining = sum(p != '0' for p in r.problems.split())
+            kind = "Practice" if len(users) == 1 else ("Tournament" if r.tournament else "Round")
+            lines.append(f"`{kind}` {players} | {remaining} problem(s) left | "
+                         f"{'ends <t:%d:R>' % (r.time + 60 * r.duration) if left > 0 else 'finishing'} | <#{r.channel}>")
+        for m in self.db.get_all_matches(guild_id):
+            a, b = updation.match_score(m.status)
+            h1, h2 = self.db.get_handle(guild_id, m.p1_id), self.db.get_handle(guild_id, m.p2_id)
+            lines.append(f"`Match` **{h1}** {a} vs {b} **{h2}** | ends <t:{m.time + 60 * m.duration}:R> | <#{m.channel}>")
+        if not lines:
+            return await interaction.response.send_message("No matches are running right now.", ephemeral=True)
+
+        # Several embeds if needed: one embed description holds at most 4096 characters
+        embeds, chunk = [], ""
+        for line in lines:
+            if len(chunk) + len(line) + 1 > 4000:
+                embeds.append(chunk)
+                chunk = ""
+            chunk += line + "\n"
+        embeds.append(chunk)
+        embeds = [discord.Embed(description=c, color=discord.Color.blurple()) for c in embeds[:10]]
+        embeds[0].set_author(name=f"Live matches ({len(lines)})")
+        await interaction.response.send_message(embeds=embeds)
+
+    @app_commands.command(name="void", description="Cancel a running match without results or rating changes (Admin)")
+    @app_commands.describe(player="Any player in the match", replay="Start it again right away with new problems",
+                           reason="Shown to the players")
+    async def void(self, interaction: discord.Interaction, player: discord.Member, replay: bool = False, reason: str = None):
+        if not discord_.has_admin_privilege(interaction):
+            return await interaction.response.send_message("Admin privileges required.", ephemeral=True)
+        guild_id = interaction.guild.id
+        why = f" Reason: {reason}" if reason else ""
+
+        if self.db.in_a_match(guild_id, player.id):
+            m = self.db.get_match_info(guild_id, player.id)
+            self.db.delete_match(guild_id, player.id)
+            msg = f"Match <@{m.p1_id}> vs <@{m.p2_id}> was voided by {interaction.user.mention}.{why}"
+            if replay:
+                msg += "\nReplay is only available for tournament matches and rounds; start a new one with `/match admin_start`."
+            return await interaction.response.send_message(msg)
+
+        if not self.db.in_a_round(guild_id, player.id):
+            return await interaction.response.send_message(f"{player.display_name} is not in a match.", ephemeral=True)
+
+        await interaction.response.defer()
+        r = self.db.get_round_info(guild_id, player.id)
+        self.db.delete_round(guild_id, r.users)
+        users = list(map(int, r.users.split()))
+        mentions = " ".join(f"<@{u}>" for u in users)
+        channel = self.client.get_channel(r.channel) or interaction.channel
+        await interaction.followup.send(f"Voided the match of {mentions}. No result or rating change was recorded.{why}")
+        if channel.id != interaction.channel.id:
+            await channel.send(f"{mentions} your match was voided by an organiser.{why}")
+        if not replay:
+            return
+
+        # Same format and settings; problems the players have already seen are left out
+        seen = [self.db.get_problems(p)[0].name for p in r.problems.split() if p != '0' and self.db.get_problems(p)]
+        handles = [self.db.get_handle(guild_id, u) for u in users]
+        ratings = list(map(int, r.rating.split()))
+        probs = await codeforces.find_problems(handles, ratings, exclude_names=seen)
+        if not probs[0]:
+            return await interaction.followup.send(f"Could not start the replay: {probs[1]}")
+        target = types.SimpleNamespace(guild=interaction.guild, channel=channel)
+        self.db.add_to_ongoing_round(target, [types.SimpleNamespace(id=u) for u in users], ratings,
+                                     list(map(int, r.points.split())), probs[1], r.duration, r.repeat, [], r.tournament)
+        await channel.send(content=f"Replay started: {mentions}, {r.duration} minutes, good luck!",
+                           embed=discord_.round_problems_embed(self.db.get_round_info(guild_id, users[0])))
 
     @app_commands.command(name="forcewin", description="Grant victory to a user manually")
     @app_commands.describe(handle="Winner's Handle", winner_score="Points scored by winner", loser_score="Points scored by loser")

@@ -64,7 +64,7 @@ def filter_problems(all_problems, user_problems, handles):
     return unsolved
 
 
-async def find_problems(handles, ratings):
+async def find_problems(handles, ratings, exclude_names=()):
     all_problems = db.get_problems()
     user_problems = []
     for handle in handles:
@@ -76,6 +76,8 @@ async def find_problems(handles, ratings):
     user_problems = list(set(user_problems))
 
     unsolved_problems = filter_problems(all_problems, user_problems, handles)
+    if exclude_names:
+        unsolved_problems = [p for p in unsolved_problems if p.name not in set(exclude_names)]
 
     selected = []
     for x in ratings:
