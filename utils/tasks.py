@@ -75,7 +75,7 @@ async def update_matches(client):
                 await channel.send(embed=embed)
         except Exception as e:
             logging_channel = await client.fetch_channel(os.environ.get("LOGGING_CHANNEL"))
-            await logging_channel.send(f"Error while updating matches: {str(traceback.format_exc())}")
+            await logging_channel.send(f"Error while updating matches: ```{traceback.format_exc()[-1800:]}```")
 
 
 async def update_rounds(client):
@@ -135,6 +135,16 @@ async def update_rounds(client):
                 embed.add_field(name="User", value=name)
                 embed.add_field(name="Rating changes", value=ratingChange)
                 embed.set_author(name=f"Round over! Final standings")
+                if len(ranklist) >= 2:
+                    top, second = ranklist[0], ranklist[1]
+                    top_handle, second_handle = db.get_handle(round_info.guild, top.id), db.get_handle(round_info.guild, second.id)
+                    if top.rank == second.rank:
+                        result = f"Result: draw, {top_handle} {top.points} - {second.points} {second_handle}"
+                    else:
+                        result = f"Result: {top_handle} wins {top.points} - {second.points} against {second_handle}"
+                        if top.points == second.points:
+                            result += " (equal points, decided by time of last solve)"
+                    embed.set_footer(text=result)
                 await channel.send(embed=embed)
 
                 if round_info.tournament == 1:
@@ -169,7 +179,7 @@ async def update_rounds(client):
 
         except Exception as e:
             logging_channel = await client.fetch_channel(os.environ.get("LOGGING_CHANNEL"))
-            await logging_channel.send(f"Error while updating rounds: {str(traceback.format_exc())}")
+            await logging_channel.send(f"Error while updating rounds: ```{traceback.format_exc()[-1800:]}```")
 
 
 async def create_backup(client):
@@ -190,7 +200,7 @@ async def create_backup(client):
             raise RuntimeError(f"pg_dump failed: {result.stderr.strip()}")
         await logging_channel.send("Backup taken successfully")
     except Exception as e:
-        await logging_channel.send(f"Failed to take backup: {str(traceback.format_exc())}")
+        await logging_channel.send(f"Failed to take backup: ```{traceback.format_exc()[-1800:]}```")
 
 
 async def update_ratings(client):
@@ -223,7 +233,7 @@ async def update_ratings(client):
 
         await logging_channel.send("Ratings updated successfully")
     except Exception as e:
-        await logging_channel.send(f"Error while updating ratings: {str(traceback.format_exc())}")
+        await logging_channel.send(f"Error while updating ratings: ```{traceback.format_exc()[-1800:]}```")
 
 
 def isNonStandard(contest_name):
@@ -264,7 +274,7 @@ async def update_problemset(client):
         prob_cnt = db.add_problems(new_problems)
         await logging_channel.send(f"Problemset Updated, added {con_cnt} new contests and {prob_cnt} new problems")
     except Exception as e:
-        await logging_channel.send(f"Error while updating problemset: {str(traceback.format_exc())}")
+        await logging_channel.send(f"Error while updating problemset: ```{traceback.format_exc()[-1800:]}```")
 
 
 async def scrape_authors(client):
@@ -275,7 +285,8 @@ async def scrape_authors(client):
         await asyncio.to_thread(scraper.run)
         await logging_channel.send("Done")
     except Exception as e:
-        await logging_channel.send(f"Error while scraping {str(traceback.format_exc())}")
+        # Codeforces often blocks this page for bots; matches still work, only the setter filter is skipped
+        await logging_channel.send(f"Could not scrape the contest author list ({e}). Problem setters will not be filtered out.")
 
 
 

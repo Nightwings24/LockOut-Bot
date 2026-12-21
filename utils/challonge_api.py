@@ -19,7 +19,7 @@ class ChallongeAPI:
                     return response
         except Exception as e:
             logging_channel = await self.client.fetch_channel(os.environ.get("LOGGING_CHANNEL"))
-            await logging_channel.send(f"Error while updating matches: {str(traceback.format_exc())}")
+            await logging_channel.send(f"Challonge API error: ```{traceback.format_exc()[-1800:]}```")
             return None
 
     async def add_tournament(self, tournament_info):

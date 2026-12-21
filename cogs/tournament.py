@@ -319,26 +319,33 @@ class Tournament(commands.GroupCog, name="tournament"):
 
     # --- Official tournament match (rulebook format) ---
     async def _duel_problems(self, interaction, player1, player2, rating):
-        """Validate a tournament duel. Returns (ratings, None) or (None, error message)."""
+        """Validate a duel. Returns (ratings, linked, None) or (None, None, error message).
+
+        linked is True when the bot runs the tournament on Challonge: the pair must have an open
+        bracket match and the result is reported automatically. With no tournament set up in the
+        bot, the duel is standalone and organisers record the result on Challonge themselves.
+        """
         if player1.id == player2.id:
-            return None, "Players must be different."
+            return None, None, "Players must be different."
         if not (DUEL_LOWER_RATING <= rating <= DUEL_UPPER_RATING):
-            return None, f"Base rating must be between {DUEL_LOWER_RATING} and {DUEL_UPPER_RATING}."
-        tournament_info = self.db.get_tournament_info(interaction.guild.id)
-        if not tournament_info or tournament_info.status != 2:
-            return None, "The tournament has not officially started."
+            return None, None, f"Base rating must be between {DUEL_LOWER_RATING} and {DUEL_UPPER_RATING}."
         for u in (player1, player2):
             if not self.db.get_handle(interaction.guild.id, u.id):
-                return None, f"Handle for {u.display_name} is not set."
+                return None, None, f"Handle for {u.display_name} is not set."
             if self.db.in_a_round(interaction.guild.id, u.id) or self.db.in_a_match(interaction.guild.id, u.id):
-                return None, f"{u.display_name} is already in a match or round."
-        if not await tournament_helper.is_a_match(interaction.guild.id, player1.id, player2.id, self.api, self.db):
-            return None, f"{player1.display_name} and {player2.display_name} do not have an open match in the bracket."
+                return None, None, f"{u.display_name} is already in a match or round."
+        tournament_info = self.db.get_tournament_info(interaction.guild.id)
+        linked = tournament_info is not None
+        if linked:
+            if tournament_info.status != 2:
+                return None, None, "The tournament set up in the bot has not officially started."
+            if not await tournament_helper.is_a_match(interaction.guild.id, player1.id, player2.id, self.api, self.db):
+                return None, None, f"{player1.display_name} and {player2.display_name} do not have an open match in the bracket."
         rating -= rating % DUEL_RATING_STEP
-        return [rating + i * DUEL_RATING_STEP for i in range(DUEL_PROBLEM_COUNT)], None
+        return [rating + i * DUEL_RATING_STEP for i in range(DUEL_PROBLEM_COUNT)], linked, None
 
-    async def _start_duel(self, interaction, player1, player2, ratings, header):
-        """Pick problems and start the duel as a tournament round. interaction must already be deferred/answered."""
+    async def _start_duel(self, interaction, player1, player2, ratings, linked, header):
+        """Pick problems and start the duel as a round. interaction must already be deferred/answered."""
         handles = [self.db.get_handle(interaction.guild.id, u.id) for u in (player1, player2)]
         probs = await codeforces.find_problems(handles, ratings)
         if not probs[0]:
@@ -347,22 +354,23 @@ class Tournament(commands.GroupCog, name="tournament"):
         for u in (player1, player2):
             if self.db.in_a_round(interaction.guild.id, u.id) or self.db.in_a_match(interaction.guild.id, u.id):
                 return await interaction.channel.send(f"Could not start the match: {u.display_name} is already in a match or round.")
-        # A round with repeat=0 and tournament=1: the round engine ranks by points, then by
-        # time of last score, and reports the result to Challonge when it ends.
+        # A round with repeat=0: the round engine ranks by points, then by time of last score.
+        # tournament=1 makes it report the result to Challonge when it ends.
         self.db.add_to_ongoing_round(interaction, [player1, player2], ratings, DUEL_POINTS, probs[1],
-                                     DUEL_DURATION, 0, [], 1)
+                                     DUEL_DURATION, 0, [], 1 if linked else 0)
         round_info = self.db.get_round_info(interaction.guild.id, player1.id)
+        note = "" if linked else "\nThe result will not be sent to Challonge automatically; organisers record it."
         await interaction.channel.send(content=f"{header}\n{player1.mention} vs {player2.mention} — "
-                                               f"{DUEL_DURATION} minutes, good luck!",
+                                               f"{DUEL_DURATION} minutes, good luck!{note}",
                                        embed=discord_.round_problems_embed(round_info))
 
-    @app_commands.command(name="duel", description="Challenge your bracket opponent to the official tournament match")
-    @app_commands.describe(opponent="Your opponent in the bracket",
+    @app_commands.command(name="duel", description="Challenge your opponent to the official tournament match")
+    @app_commands.describe(opponent="Your tournament opponent",
                            rating="Rating of the easiest problem; the 5 problems go up by 100 each")
     async def duel(self, interaction: discord.Interaction, opponent: discord.Member, rating: int):
         # The bracket check calls Challonge, which can take longer than Discord's 3-second reply window
         await interaction.response.defer()
-        ratings, error = await self._duel_problems(interaction, interaction.user, opponent, rating)
+        ratings, linked, error = await self._duel_problems(interaction, interaction.user, opponent, rating)
         if error:
             return await interaction.followup.send(error)
 
@@ -381,7 +389,7 @@ class Tournament(commands.GroupCog, name="tournament"):
             return await interaction.followup.send(
                 f"{opponent.mention} declined. If you cannot agree on the difficulty, an organiser will pick it "
                 f"based on both players' ratings with `/tournament admin_duel`.")
-        await self._start_duel(interaction, interaction.user, opponent, ratings, "Tournament match accepted!")
+        await self._start_duel(interaction, interaction.user, opponent, ratings, linked, "Tournament match accepted!")
 
     @app_commands.command(name="admin_duel", description="Start an official tournament match with a chosen difficulty (Admin)")
     @app_commands.describe(player1="First player", player2="Second player",
@@ -390,11 +398,11 @@ class Tournament(commands.GroupCog, name="tournament"):
         if not discord_.has_admin_privilege(interaction):
             return await interaction.response.send_message("Admin privileges required.", ephemeral=True)
         await interaction.response.defer()
-        ratings, error = await self._duel_problems(interaction, player1, player2, rating)
+        ratings, linked, error = await self._duel_problems(interaction, player1, player2, rating)
         if error:
             return await interaction.followup.send(error)
         await interaction.followup.send(f"Starting tournament match (ratings {', '.join(map(str, ratings))})...")
-        await self._start_duel(interaction, player1, player2, ratings,
+        await self._start_duel(interaction, player1, player2, ratings, linked,
                                f"Tournament match started by organiser {interaction.user.mention}.")
 
     @app_commands.command(name="forcewin", description="Grant victory to a user manually")
