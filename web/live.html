@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live matches</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #171a21;
+    --line: #262b36;
+    --text: #e6e8ee;
+    --muted: #8a92a6;
+    --p0: #4f9dff;
+    --p1: #ff7a59;
+    --p2: #3ccf91;
+    --p3: #c58cff;
+    --p4: #f4c542;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1.4rem 1.5rem 0.8rem;
+    max-width: 1200px;
+    margin: 0 auto;
+  }
+  h1 { font-size: 1.4rem; margin: 0; letter-spacing: 0.01em; }
+  #status { color: var(--muted); font-size: 0.85rem; }
+  #status.stale { color: var(--p1); }
+  main {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+    gap: 1rem;
+    padding: 0.5rem 1.5rem 2rem;
+    max-width: 1200px;
+    margin: 0 auto;
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 1rem 1.1rem 1.1rem;
+  }
+  .top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 0.75rem;
+  }
+  .kind {
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 0.1rem 0.55rem;
+  }
+  .kind.tournament { color: var(--p4); border-color: #5a4a1a; }
+  .clock { font-variant-numeric: tabular-nums; font-weight: 600; font-size: 1.05rem; }
+  .clock.low { color: var(--p1); }
+  .player {
+    display: grid;
+    grid-template-columns: 1.4rem 1fr auto;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.3rem 0;
+  }
+  .rank { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .handle { font-weight: 600; text-decoration: none; color: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .handle::before {
+    content: "";
+    display: inline-block;
+    width: 0.6rem;
+    height: 0.6rem;
+    border-radius: 50%;
+    margin-right: 0.5rem;
+    background: var(--c);
+  }
+  .score { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 1.25rem; }
+  .problems {
+    display: grid;
+    grid-template-columns: repeat(var(--n), 1fr);
+    gap: 0.4rem;
+    margin-top: 0.85rem;
+  }
+  .problem {
+    display: block;
+    text-decoration: none;
+    color: inherit;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    padding: 0.4rem 0.45rem;
+    min-width: 0;
+    border-top: 3px solid var(--c, var(--line));
+  }
+  .problem.open { border-top-color: var(--line); }
+  .problem .pts { font-weight: 700; font-variant-numeric: tabular-nums; }
+  .problem .meta { color: var(--muted); font-size: 0.75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .empty {
+    grid-column: 1 / -1;
+    text-align: center;
+    color: var(--muted);
+    padding: 4rem 1rem;
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">Live matches</h1>
+  <span id="status">Loading…</span>
+</header>
+<main id="matches"></main>
+
+<script>
+const REFRESH_MS = 10000;
+const INITIAL = null;
+let data = null;
+let offset = 0;        // server clock minus local clock, in seconds
+let lastOk = 0;
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+function clock(seconds) {
+  if (seconds <= 0) return "finishing";
+  const m = Math.floor(seconds / 60), s = Math.floor(seconds % 60);
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+function render() {
+  const root = document.getElementById("matches");
+  root.replaceChildren();
+  if (!data) return;
+  document.getElementById("title").textContent = data.title;
+  document.title = data.title;
+  if (data.matches.length === 0) {
+    root.append(el("div", "empty", "No matches running right now."));
+    return;
+  }
+  for (const m of data.matches) {
+    const card = el("section", "card");
+    const colour = {};
+    // By handle, not by rank, so a player keeps the same colour when the lead changes
+    [...m.players].map(p => p.handle).sort().forEach((h, i) => colour[h] = `var(--p${i % 5})`);
+
+    const top = el("div", "top");
+    top.append(el("span", "kind" + (m.kind === "Tournament" ? " tournament" : ""), m.kind));
+    const c = el("span", "clock");
+    c.dataset.end = m.end;
+    top.append(c);
+    card.append(top);
+
+    for (const p of m.players) {
+      const row = el("div", "player");
+      row.append(el("span", "rank", p.rank));
+      const a = el("a", "handle", p.handle);
+      a.href = `https://codeforces.com/profile/${encodeURIComponent(p.handle)}`;
+      a.target = "_blank";
+      a.rel = "noopener";
+      a.style.setProperty("--c", colour[p.handle]);
+      row.append(a);
+      row.append(el("span", "score", p.points));
+      card.append(row);
+    }
+
+    const strip = el("div", "problems");
+    strip.style.setProperty("--n", m.problems.length);
+    for (const q of m.problems) {
+      const box = el(q.url ? "a" : "div", "problem" + (q.solved_by ? "" : " open"));
+      if (q.url) { box.href = q.url; box.target = "_blank"; box.rel = "noopener"; }
+      if (q.solved_by && colour[q.solved_by]) box.style.setProperty("--c", colour[q.solved_by]);
+      box.title = [q.name, q.solved_by ? `solved by ${q.solved_by}` : "open"].filter(Boolean).join(" · ");
+      box.append(el("div", "pts", q.points));
+      box.append(el("div", "meta", q.solved_by ? q.solved_by : q.rating));
+      strip.append(box);
+    }
+    card.append(strip);
+    root.append(card);
+  }
+  tick();
+}
+
+function tick() {
+  const now = Date.now() / 1000 + offset;
+  for (const c of document.querySelectorAll(".clock")) {
+    const left = Number(c.dataset.end) - now;
+    c.textContent = clock(left);
+    c.classList.toggle("low", left < 300);
+  }
+  const status = document.getElementById("status");
+  if (lastOk) {
+    const age = Math.round(Date.now() / 1000 - lastOk);
+    status.textContent = age > 30 ? `Connection lost ${age}s ago` : "Updates every 10 seconds";
+    status.classList.toggle("stale", age > 30);
+  }
+}
+
+async function load() {
+  try {
+    const r = await fetch("api/live", { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status);
+    data = await r.json();
+    offset = data.now - Date.now() / 1000;
+    lastOk = Date.now() / 1000;
+    render();
+  } catch (e) {
+    tick();
+  }
+}
+
+if (INITIAL) {
+  data = INITIAL;
+  offset = data.now - Date.now() / 1000;
+  lastOk = Date.now() / 1000;
+  render();
+} else {
+  load();
+}
+setInterval(load, REFRESH_MS);
+setInterval(tick, 1000);
+</script>
+</body>
+</html>

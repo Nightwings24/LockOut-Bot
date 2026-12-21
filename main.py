@@ -13,7 +13,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 from discord.ext.commands import CommandNotFound, CommandOnCooldown, MissingPermissions, MissingRequiredArgument, BadArgument, MemberNotFound
 
-from utils import tasks, cf_api
+from utils import tasks, cf_api, web
 from constants import AUTO_UPDATE_TIME
 
 intents = discord.Intents.default()
@@ -42,6 +42,12 @@ async def on_ready():
     scheduler.add_job(tasks.update_ratings, CronTrigger(minute="30", timezone="Asia/Kolkata"), [client])
     scheduler.add_job(tasks.update_problemset, CronTrigger(hour="8", timezone="Asia/Kolkata"), [client])
     scheduler.start()
+
+    global web_runner
+    try:
+        web_runner = await web.start()
+    except OSError as e:
+        print(f"Could not start the live page: {e}")
 
     # A fresh database has no problems, so no match can start until the daily job runs
     # Also run it if contests are missing their start times (databases created before that column)
@@ -146,7 +152,12 @@ client.setup_hook = setup_hook
 _discord_close = client.close
 
 
+web_runner = None
+
+
 async def close():
+    if web_runner is not None:
+        await web_runner.cleanup()
     await cf_api.close_session()
     await _discord_close()
 

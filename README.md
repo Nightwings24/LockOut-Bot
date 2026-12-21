@@ -96,6 +96,11 @@ You need a Discord bot, and either Docker or Python 3.10+ with PostgreSQL. A Cha
    PROBLEM_MIN_YEAR=2018
    # Seconds between Codeforces API requests (default 0.5)
    CF_API_MIN_INTERVAL=
+   # Live page for spectators (see below)
+   WEB_PORT=
+   WEB_HOST=
+   WEB_TITLE=
+   WEB_GUILD=
    ```
 
 5. Put your Discord user ID in `OWNERS` in `constants.py`.
@@ -128,6 +133,12 @@ On first start the bot downloads the Codeforces problem set, which takes about 1
 Errors and job status go to `LOGGING_CHANNEL`.
 
 If Codeforces stops responding for more than 2 minutes during matches, the bot tells the players that the clock is paused. When Codeforces is back, it adds the lost minutes to every running match.
+
+### Live page for spectators
+
+Set `WEB_PORT` (for example `8080`) and the bot serves a scoreboard of every running match at `http://<host>:<port>/`. It shows each player's score, which problems are solved and by whom, and the time left, and refreshes every 10 seconds. Only Codeforces handles appear on it, never Discord names. The page title comes from `WEB_TITLE`, and `WEB_GUILD` limits it to one server's matches.
+
+By default it listens on `127.0.0.1` only. Set `WEB_HOST=0.0.0.0` to open it to the network, or put it behind a reverse proxy. With Docker, uncomment the `ports` lines in `compose.yaml`. The page itself is `web/live.html`, and the data behind it is at `/api/live` as JSON.
 
 ### Fast-solve alerts
 
