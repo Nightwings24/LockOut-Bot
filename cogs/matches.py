@@ -11,7 +11,7 @@ from io import BytesIO
 
 from data import dbconn
 from utils import cf_api, paginator, discord_, codeforces, updation, elo, tasks
-from constants import BOT_INVITE, GITHUB_LINK, SERVER_INVITE
+from constants import BOT_INVITE, GITHUB_LINK, SERVER_INVITE, DUEL_DURATION
 
 # THESE LIVE HERE, NOT IN CONSTANTS.PY!
 LOWER_RATING = 800
@@ -77,8 +77,8 @@ class Matches(commands.GroupCog, name="match"):
 
     # --- Setup & Challenge Commands ---
     @app_commands.command(name="challenge", description="Challenge someone to a match")
-    @app_commands.describe(member="The user to challenge", rating="Base rating (800-3200)", duration="Minutes (5-180)")
-    async def challenge(self, interaction: discord.Interaction, member: discord.Member, rating: int, duration: int = 30):
+    @app_commands.describe(member="The user to challenge", rating="Base rating (800-3200)", duration=f"Minutes ({MATCH_DURATION[0]}-{MATCH_DURATION[1]}, default {DUEL_DURATION})")
+    async def challenge(self, interaction: discord.Interaction, member: discord.Member, rating: int, duration: int = DUEL_DURATION):
         if member.id == interaction.user.id:
             return await interaction.response.send_message("You cannot challenge yourself!!", ephemeral=True)
         
@@ -106,8 +106,8 @@ class Matches(commands.GroupCog, name="match"):
             self.db.remove_challenge(interaction.guild.id, interaction.user.id)
 
     @app_commands.command(name="admin_start", description="Force start a match between two users (Admin only)")
-    @app_commands.describe(player1="First participant", player2="Second participant", rating="Base rating", duration="Minutes")
-    async def admin_start(self, interaction: discord.Interaction, player1: discord.Member, player2: discord.Member, rating: int, duration: int = 30):
+    @app_commands.describe(player1="First participant", player2="Second participant", rating="Base rating", duration=f"Minutes ({MATCH_DURATION[0]}-{MATCH_DURATION[1]}, default {DUEL_DURATION})")
+    async def admin_start(self, interaction: discord.Interaction, player1: discord.Member, player2: discord.Member, rating: int, duration: int = DUEL_DURATION):
         if not discord_.has_admin_privilege(interaction):
             return await interaction.response.send_message("You don't have permission to use this command.", ephemeral=True)
 

@@ -74,6 +74,9 @@ class ELOMatch:
 
 # ranklist = [[DiscordUser, rank, elo]]
 def calculateChanges(ranklist):
+    # A draw (everyone finishes on the same rank) leaves every rating unchanged
+    if len({player[1] for player in ranklist}) <= 1:
+        return {player[0].id: [player[2], 0] for player in ranklist}
     ELO = ELOMatch()
     for player in ranklist:
         ELO.addPlayer(player[0].id, player[1], player[2])
