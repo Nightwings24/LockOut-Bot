@@ -58,6 +58,23 @@ class DbConn:
                             submission_id BIGINT
                     )
                     """)
+        # Challonge bracket player -> Discord user, and matches the bot already reported
+        cmds.append("""
+                        CREATE TABLE IF NOT EXISTS challonge_players(
+                            slug TEXT,
+                            participant_id BIGINT,
+                            discord_id BIGINT,
+                            PRIMARY KEY (slug, participant_id)
+                    )
+                    """)
+        cmds.append("""
+                        CREATE TABLE IF NOT EXISTS challonge_reports(
+                            slug TEXT,
+                            match_id BIGINT,
+                            reported_at BIGINT,
+                            PRIMARY KEY (slug, match_id)
+                    )
+                    """)
         cmds.append("""
                         CREATE TABLE IF NOT EXISTS challenge(
                             guild BIGINT,
@@ -198,6 +215,38 @@ class DbConn:
             curr.execute("DELETE FROM handles a USING handles b WHERE a.discord_id = b.discord_id AND a.ctid > b.ctid")
         curr.close()
         self.conn.commit()
+
+    def set_challonge_player(self, slug, participant_id, discord_id):
+        curr = self.conn.cursor()
+        curr.execute("DELETE FROM challonge_players WHERE slug = %s AND (participant_id = %s OR discord_id = %s)",
+                     (slug, participant_id, discord_id))
+        curr.execute("INSERT INTO challonge_players VALUES (%s, %s, %s)", (slug, participant_id, discord_id))
+        self.conn.commit()
+        curr.close()
+
+    def get_challonge_players(self, slug):
+        """{participant_id: discord_id} for a bracket."""
+        curr = self.conn.cursor()
+        curr.execute("SELECT participant_id, discord_id FROM challonge_players WHERE slug = %s", (slug,))
+        data = dict(curr.fetchall())
+        curr.close()
+        self.conn.commit()
+        return data
+
+    def add_challonge_report(self, slug, match_id):
+        curr = self.conn.cursor()
+        curr.execute("INSERT INTO challonge_reports VALUES (%s, %s, %s) ON CONFLICT DO NOTHING",
+                     (slug, match_id, int(time.time())))
+        self.conn.commit()
+        curr.close()
+
+    def challonge_reported(self, slug, match_id):
+        curr = self.conn.cursor()
+        curr.execute("SELECT 1 FROM challonge_reports WHERE slug = %s AND match_id = %s", (slug, match_id))
+        found = curr.fetchone() is not None
+        curr.close()
+        self.conn.commit()
+        return found
 
     def get_handle(self, guild, discord_id):
         # Handles are global: one link per Discord user, used in every server

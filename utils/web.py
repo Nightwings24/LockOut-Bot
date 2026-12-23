@@ -10,7 +10,7 @@ import time
 from aiohttp import web
 
 from data import dbconn
-from utils import updation
+from utils import updation, challonge_link
 
 db = dbconn.DbConn()
 PAGE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web", "live.html")
@@ -64,6 +64,21 @@ def _match_entry(m):
     return {"kind": "Match", "start": m.time, "end": m.time + 60 * m.duration, "players": players, "problems": problems}
 
 
+def _bracket():
+    """Bracket from the saved Challonge copy. Never calls Challonge: the page is polled every few seconds."""
+    if not challonge_link.enabled():
+        return None
+    players = db.get_challonge_players(challonge_link.tournament())
+
+    def name_of(pid, challonge_name):
+        discord_id = players.get(int(pid)) if pid else None
+        return (db.get_handle(None, discord_id) if discord_id else None) or challonge_name
+    info = challonge_link.summary(challonge_link.cached(), name_of, recent=12)
+    if info:
+        info.pop("waiting", None)
+    return info
+
+
 def live_data():
     now = time.time()
     if _cache["data"] is not None and now - _cache["at"] < CACHE_SECONDS:
@@ -73,7 +88,8 @@ def live_data():
     matches = [_round_entry(r) for r in db.get_all_rounds(guild)] + [_match_entry(m) for m in db.get_all_matches(guild)]
     # Tournament games first, then the ones ending soonest
     matches.sort(key=lambda x: (x["kind"] != "Tournament", x["end"]))
-    data = {"now": int(now), "title": os.environ.get("WEB_TITLE") or "Live matches", "matches": matches}
+    data = {"now": int(now), "title": os.environ.get("WEB_TITLE") or "Live matches", "matches": matches,
+            "bracket": _bracket()}
     _cache.update(at=now, data=data)
     return data
 

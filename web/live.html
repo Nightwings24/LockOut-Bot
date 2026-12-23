@@ -106,6 +106,28 @@
   .problem.open { border-top-color: var(--line); }
   .problem .pts { font-weight: 700; font-variant-numeric: tabular-nums; }
   .problem .meta { color: var(--muted); font-size: 0.75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #bracket { max-width: 1200px; margin: 0 auto; padding: 0 1.5rem 2.5rem; }
+  #bracket[hidden] { display: none; }
+  .bracket-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; margin: 0.5rem 0 0.8rem; }
+  .bracket-head h2 { font-size: 1.1rem; margin: 0; }
+  .bracket-head a { color: var(--muted); font-size: 0.85rem; }
+  .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 1rem; }
+  .cols h3 { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 0 0 0.5rem; font-weight: 600; }
+  .row {
+    display: grid;
+    grid-template-columns: 2.4rem 1fr auto;
+    gap: 0.6rem;
+    align-items: center;
+    padding: 0.45rem 0;
+    border-top: 1px solid var(--line);
+  }
+  .row .id { color: var(--muted); font-size: 0.78rem; font-variant-numeric: tabular-nums; }
+  .row .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .win { font-weight: 600; }
+  .row .lose { color: var(--muted); }
+  .row .res { font-variant-numeric: tabular-nums; font-weight: 600; }
+  .row .rnd { color: var(--muted); font-size: 0.78rem; white-space: nowrap; }
+  .note { color: var(--muted); font-size: 0.85rem; padding: 0.45rem 0; border-top: 1px solid var(--line); }
   .empty {
     grid-column: 1 / -1;
     text-align: center;
@@ -120,6 +142,13 @@
   <span id="status">Loading…</span>
 </header>
 <main id="matches"></main>
+<section id="bracket" hidden>
+  <div class="bracket-head"><h2 id="bracket-name">Bracket</h2><a id="bracket-link" target="_blank" rel="noopener">Full bracket on Challonge</a></div>
+  <div class="cols">
+    <div><h3>Up next</h3><div id="bracket-open"></div></div>
+    <div><h3>Latest results</h3><div id="bracket-done"></div></div>
+  </div>
+</section>
 
 <script>
 const REFRESH_MS = 10000;
@@ -141,10 +170,45 @@ function clock(seconds) {
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 
+function renderBracket() {
+  const box = document.getElementById("bracket");
+  const b = data && data.bracket;
+  box.hidden = !b;
+  if (!b) return;
+  document.getElementById("bracket-name").textContent = b.name || "Bracket";
+  document.getElementById("bracket-link").href = b.url;
+  const open = document.getElementById("bracket-open");
+  open.replaceChildren();
+  for (const m of b.open) {
+    const row = el("div", "row");
+    row.append(el("span", "id", m.id));
+    row.append(el("span", "who", m.players.join(" vs ")));
+    row.append(el("span", "rnd", m.round));
+    open.append(row);
+  }
+  if (b.open.length === 0) open.append(el("div", "note", "No open matches."));
+  const done = document.getElementById("bracket-done");
+  done.replaceChildren();
+  for (const m of b.recent) {
+    const row = el("div", "row");
+    row.append(el("span", "id", m.id));
+    const who = el("span", "who");
+    m.players.forEach((p, i) => {
+      if (i) who.append(" vs ");
+      who.append(el("span", m.winner === null ? "" : (p === m.winner ? "win" : "lose"), p));
+    });
+    row.append(who);
+    row.append(el("span", "res", m.scores.map(x => x === null ? 0 : x).join("–")));
+    done.append(row);
+  }
+  if (b.recent.length === 0) done.append(el("div", "note", "No results yet."));
+}
+
 function render() {
   const root = document.getElementById("matches");
   root.replaceChildren();
   if (!data) return;
+  renderBracket();
   document.getElementById("title").textContent = data.title;
   document.title = data.title;
   if (data.matches.length === 0) {

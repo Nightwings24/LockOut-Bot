@@ -11,7 +11,7 @@ from operator import itemgetter
 
 from data import dbconn
 from constants import BACKUP_DIR
-from utils import updation, discord_, elo, cf_api, tournament_helper, challonge_api, fairness, recap
+from utils import updation, discord_, elo, cf_api, tournament_helper, challonge_api, fairness, recap, challonge_link
 from constants import FAST_SOLVE_ALERTS
 
 
@@ -140,9 +140,71 @@ async def update_matches(client):
                 embed.add_field(name="Rating changes", value=ratingChange)
                 embed.set_author(name=f"Match over! Final standings\nScore: {a}-{b}")
                 await channel.send(embed=embed)
+                order = sorted([(match.p1_id, a, p1_rank), (match.p2_id, b, p2_rank)], key=lambda x: x[2])
+                await report_to_challonge(client, guild.id, channel, order)
         except Exception as e:
             logging_channel = await client.fetch_channel(os.environ.get("LOGGING_CHANNEL"))
             await logging_channel.send(f"Error while updating matches: ```{traceback.format_exc()[-1800:]}```")
+
+
+async def report_to_challonge(client, guild_id, channel, players):
+    """Send a finished 1v1 to the Challonge bracket, if both players are in it and have an open match.
+    players: [(discord_id, points, rank)], best first."""
+    if len(players) != 2 or not challonge_link.enabled(guild_id):
+        return
+    slug = challonge_link.tournament()
+    try:
+        by_discord = {d: p for p, d in db.get_challonge_players(slug).items()}
+        (w, w_points, w_rank), (l, l_points, l_rank) = players
+        if w not in by_discord or l not in by_discord:
+            return   # not a bracket game
+        if not challonge_link.can_report():
+            await channel.send("The bot is not allowed to write results to Challonge yet. Organisers, record it by hand.")
+            return
+        cache = challonge_link.cached() or await challonge_link.get_bracket()
+        match = challonge_link.find_open_match(cache, by_discord[w], by_discord[l])
+        if match is None:
+            # The bracket may have moved on since the last read
+            match = challonge_link.find_open_match(await challonge_link.refresh(), by_discord[w], by_discord[l])
+        if match is None:
+            await channel.send("No open Challonge match between these two players, so the result was not sent. "
+                               "Organisers, record it on Challonge if it counts.")
+            return
+        if db.challonge_reported(slug, int(match["id"])):
+            return
+        if w_rank == l_rank:
+            await channel.send("The match is a full draw, so nothing was sent to Challonge. "
+                               "Organisers: replay it with `/tournament void @player replay:True`.")
+            await _alert(client, f"Draw in Challonge match {match['identifier']} (<@{w}> vs <@{l}>); not reported.")
+            return
+        await challonge_link.report(match, by_discord[w], w_points, by_discord[l], l_points)
+        db.add_challonge_report(slug, int(match["id"]))
+        await channel.send(f"Result sent to Challonge (match {match['identifier']}): "
+                           f"**{db.get_handle(guild_id, w)}** wins {w_points}-{l_points}.")
+    except challonge_link.BudgetError as e:
+        await channel.send(f"Could not send the result to Challonge: {e} Organisers, record it by hand.")
+        await _alert(client, f"Challonge budget: {e}")
+    except Exception:
+        await channel.send("Could not send the result to Challonge. Organisers, record it by hand.")
+        await _alert(client, f"Challonge report failed: ```{traceback.format_exc()[-1500:]}```")
+
+
+async def refresh_bracket():
+    """Keep the saved Challonge bracket fresh while matches run there. Idle brackets cost no requests."""
+    guild = challonge_link.guild_id()
+    playing = bool(db.get_all_rounds(guild) or db.get_all_matches(guild))
+    try:
+        await challonge_link.refresh_if_playing(playing)
+    except Exception:
+        pass
+
+
+async def _alert(client, text):
+    try:
+        channel = await client.fetch_channel(os.environ.get("ALERT_CHANNEL") or os.environ.get("LOGGING_CHANNEL"))
+        await channel.send(text)
+    except Exception:
+        pass
 
 
 async def record_solves(client, round_info, solves):
@@ -263,6 +325,10 @@ async def update_rounds(client):
                 except Exception:
                     logging_channel = await client.fetch_channel(os.environ.get("LOGGING_CHANNEL"))
                     await logging_channel.send(f"Could not post match recap: ```{traceback.format_exc()[-1800:]}```")
+
+                if len(ranklist) == 2 and not db.get_tournament_info(round_info.guild):
+                    await report_to_challonge(client, round_info.guild, channel,
+                                              [(u.id, u.points, u.rank) for u in ranklist])
 
                 if round_info.tournament == 1:
                     tournament_info = db.get_tournament_info(round_info.guild)

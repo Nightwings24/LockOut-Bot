@@ -19,7 +19,7 @@ To play your bracket match, run `/tournament duel @opponent <rating>`. Your oppo
 
 When the match ends, the bot posts the final score and the winner, and says when a tie on points was decided by time. It then posts a recap: every solve with the minute it came in, and a chart of both players' points over the match.
 
-If you set up the tournament in the bot (`/tournament setup` and `/tournament begin`), it creates the Challonge bracket, checks that the two players are paired in it, and reports each result there automatically. If no tournament is set up in the bot, `duel` and `admin_duel` still work as standalone matches, and organisers record the results on Challonge themselves. If points and times are both equal, the match is a draw and has to be replayed.
+If you set up the tournament in the bot (`/tournament setup` and `/tournament begin`), it creates the Challonge bracket, checks that the two players are paired in it, and reports each result there automatically. If no tournament is set up in the bot, `duel` and `admin_duel` still work as standalone matches. You can also link a bracket you made on challonge.com yourself (see [Linking a Challonge bracket](#linking-a-challonge-bracket)); the bot then reports results to it. Otherwise organisers record the results on Challonge themselves. If points and times are both equal, the match is a draw and has to be replayed.
 
 The format values are in `constants.py` (`DUEL_*`) if you need to change them.
 
@@ -39,6 +39,8 @@ Type `/` in Discord to see every command with its options. The ones you'll use m
 | `/tournament live` | Every match running in the server: players, score, problems left, end time and channel. |
 | `/tournament void @player [replay] [reason]` | Cancel a running match with no result or rating change, e.g. after a judge problem. With `replay`, it restarts at once with the same settings and fresh problems (admin). |
 | `/tournament duel` / `admin_duel` | Start an official tournament match (see above). |
+| `/tournament bracket [refresh]` | The linked Challonge bracket: open matches, latest results and who is waiting for an opponent. `refresh` re-reads Challonge first (admin). |
+| `/tournament challonge_link <participant> @user` | Tell the bot which Discord member a Challonge player is (admin). |
 | `/tournament forcewin <handle> <scores>` | Advance a player without a match, e.g. for a no-show (admin). |
 | `/tournament match_invalidate <n>` | Undo a reported result, along with the matches that depended on it (admin). |
 | `/match challenge @user <rating>` | Casual 1v1 match outside the tournament. |
@@ -139,6 +141,19 @@ If Codeforces stops responding for more than 2 minutes during matches, the bot t
 Set `WEB_PORT` (for example `8080`) and the bot serves a scoreboard of every running match at `http://<host>:<port>/`. It shows each player's score, which problems are solved and by whom, and the time left, and refreshes every 10 seconds. Only Codeforces handles appear on it, never Discord names. The page title comes from `WEB_TITLE`, and `WEB_GUILD` limits it to one server's matches.
 
 By default it listens on `127.0.0.1` only. Set `WEB_HOST=0.0.0.0` to open it to the network, or put it behind a reverse proxy. With Docker, uncomment the `ports` lines in `compose.yaml`. The page itself is `web/live.html`, and the data behind it is at `/api/live` as JSON.
+
+### Linking a Challonge bracket
+
+If you run the bracket on challonge.com yourself, the bot can read it and report results to it:
+
+1. Create an app in the Challonge developer portal (connect.challonge.com) and set its OAuth URL. Put `CHALLONGE_CLIENT_ID`, `CHALLONGE_CLIENT_SECRET` and, if it isn't the GitHub repo, `CHALLONGE_REDIRECT_URI` in `.env`.
+2. Set `CHALLONGE_TOURNAMENT` to the bracket's URL slug (the part after `challonge.com/`) and `CHALLONGE_GUILD` to your server's ID.
+3. Run `python scripts/challonge_auth.py`, open the link it prints while logged in as the account that created the bracket, and click Authorize. Then run `python scripts/challonge_auth.py <address you landed on>`.
+4. Link each Challonge player to their Discord account with `/tournament challonge_link`.
+
+When a 1v1 between two linked players ends, the bot finds their open match in the bracket and sends the score, with the winner advancing. Full draws are not sent; the bot asks organisers to replay. `/tournament bracket` shows the bracket in Discord, and the live page shows the open matches and latest results under the running games.
+
+Challonge's free plan allows 500 API requests a month, so the bot counts every request and stops at `CHALLONGE_MONTHLY_LIMIT` (450 by default). Reads stop `CHALLONGE_REPORT_RESERVE` (100) requests earlier, so reporting results keeps working. The bracket is saved in `data/challonge/` and only re-read while matches are running, at most every `CHALLONGE_CACHE_MINUTES` (10), or after a result was reported. An idle bracket costs nothing, and the live page never calls Challonge itself. A reported match costs 1 request.
 
 ### Fast-solve alerts
 

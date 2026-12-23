@@ -251,3 +251,5 @@ authors.json
 backup
 
 # End of https://www.toptal.com/developers/gitignore/api/python,pycharm
+# Challonge login, request counter and saved bracket
+data/challonge/

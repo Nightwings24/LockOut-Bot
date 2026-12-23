@@ -9,7 +9,7 @@ from discord.ext import commands
 from humanfriendly import format_timespan as timeez
 
 from data import dbconn
-from utils import challonge_api, paginator, discord_, tournament_helper, codeforces, updation
+from utils import challonge_api, paginator, discord_, tournament_helper, codeforces, updation, challonge_link
 from constants import BOT_INVITE, GITHUB_LINK, SERVER_INVITE, ADMIN_PRIVILEGE_ROLES
 from constants import DUEL_PROBLEM_COUNT, DUEL_POINTS, DUEL_RATING_STEP, DUEL_DURATION, DUEL_ACCEPT_TIMEOUT
 
@@ -361,6 +361,10 @@ class Tournament(commands.GroupCog, name="tournament"):
                                      DUEL_DURATION, 0, [], 1 if linked else 0)
         round_info = self.db.get_round_info(interaction.guild.id, player1.id)
         note = "" if linked else "\nThe result will not be sent to Challonge automatically; organisers record it."
+        if not linked and challonge_link.enabled(interaction.guild.id):
+            mapped = set(self.db.get_challonge_players(challonge_link.tournament()).values())
+            if {player1.id, player2.id} <= mapped and challonge_link.can_report():
+                note = "\nThe result will be sent to Challonge when the match ends."
         await interaction.channel.send(content=f"{header}\n{player1.mention} vs {player2.mention} — "
                                                f"{DUEL_DURATION} minutes, good luck!{note}",
                                        embed=discord_.round_problems_embed(round_info))
@@ -439,6 +443,82 @@ class Tournament(commands.GroupCog, name="tournament"):
         embeds = [discord.Embed(description=c, color=discord.Color.blurple()) for c in embeds[:10]]
         embeds[0].set_author(name=f"Live matches ({len(lines)})")
         await interaction.response.send_message(embeds=embeds)
+
+    # --- Challonge bracket (made on challonge.com, read by the bot) ---
+    def _bracket_name(self, guild_id, players):
+        def name_of(pid, challonge_name):
+            discord_id = players.get(int(pid)) if pid else None
+            handle = self.db.get_handle(guild_id, discord_id) if discord_id else None
+            return f"{challonge_name} ({handle})" if handle else challonge_name
+        return name_of
+
+    @app_commands.command(name="bracket", description="Show the Challonge bracket: open matches and latest results")
+    @app_commands.describe(refresh="Read the bracket from Challonge now instead of the saved copy (Admin)")
+    async def bracket(self, interaction: discord.Interaction, refresh: bool = False):
+        if not challonge_link.enabled(interaction.guild.id):
+            return await interaction.response.send_message("No Challonge bracket is linked to this server.", ephemeral=True)
+        if refresh and not discord_.has_admin_privilege(interaction):
+            return await interaction.response.send_message("Only organisers can force a refresh.", ephemeral=True)
+        await interaction.response.defer()
+        try:
+            cache = await challonge_link.get_bracket(force=refresh)
+        except (challonge_link.BudgetError, challonge_link.ChallongeError) as e:
+            cache = challonge_link.cached()
+            if not cache:
+                return await interaction.followup.send(f"Could not read the bracket: {e}")
+        players = self.db.get_challonge_players(challonge_link.tournament())
+        info = challonge_link.summary(cache, self._bracket_name(interaction.guild.id, players))
+
+        lines = [f"`{m['id']}` {m['round']}: " + " vs ".join(m["players"]) for m in info["open"]]
+        desc = "\n".join(lines) if lines else "No open matches right now."
+        if len(desc) > 4000:
+            desc = desc[:3990].rsplit("\n", 1)[0] + "\n..."
+        embed = discord.Embed(title=info["name"] or "Bracket", url=info["url"],
+                              description=f"**Open matches ({len(info['open'])})**\n{desc}",
+                              color=discord.Color.orange())
+        recent = []
+        for m in info["recent"]:
+            scores = "-".join(str(x if x is not None else 0) for x in m["scores"])
+            names = [f"**{p}**" if p == m["winner"] else p for p in m["players"]]
+            recent.append(f"`{m['id']}` {' vs '.join(names)}: {scores}")
+        while recent and len("\n".join(recent)) > 1024:
+            recent.pop()
+        if recent:
+            embed.add_field(name=f"Latest results ({info['completed']} played, winners in bold)", value="\n".join(recent), inline=False)
+        if info["waiting"]:
+            text = ", ".join(f"{m['players'][0]} ({m['round']})" for m in info["waiting"])
+            embed.add_field(name=f"Waiting for an opponent ({len(info['waiting'])})", value=text[:1024], inline=False)
+        used, limit = challonge_link.usage()
+        age = max(0, int(time.time()) - (info["fetched_at"] or 0)) // 60
+        embed.set_footer(text=f"Read from Challonge {age} min ago | Challonge requests this month: {used}/{limit}")
+        await interaction.followup.send(embed=embed)
+
+    async def _participant_autocomplete(self, interaction: discord.Interaction, current: str):
+        cache = challonge_link.cached() or {}
+        seen, out = set(), []
+        for pid, name in sorted(cache.get("participants", {}).items(), key=lambda x: x[1].lower()):
+            if name in seen or current.lower() not in name.lower():
+                continue
+            seen.add(name)
+            out.append(app_commands.Choice(name=name[:100], value=pid))
+        return out[:25]
+
+    @app_commands.command(name="challonge_link", description="Link a Challonge bracket player to a Discord member (Admin)")
+    @app_commands.describe(participant="Player name as it appears on Challonge", member="Their Discord account")
+    @app_commands.autocomplete(participant=_participant_autocomplete)
+    async def challonge_link_player(self, interaction: discord.Interaction, participant: str, member: discord.Member):
+        if not discord_.has_admin_privilege(interaction):
+            return await interaction.response.send_message("Admin privileges required.", ephemeral=True)
+        if not challonge_link.enabled(interaction.guild.id):
+            return await interaction.response.send_message("No Challonge bracket is linked to this server.", ephemeral=True)
+        people = (challonge_link.cached() or {}).get("participants", {})
+        if participant not in people:
+            return await interaction.response.send_message("Pick the player from the list.", ephemeral=True)
+        self.db.set_challonge_player(challonge_link.tournament(), int(participant), member.id)
+        handle = self.db.get_handle(interaction.guild.id, member.id)
+        await interaction.response.send_message(
+            f"Challonge player **{people[participant]}** is now {member.mention}"
+            + (f" (`{handle}`)." if handle else ". They have no Codeforces handle linked yet."))
 
     @app_commands.command(name="void", description="Cancel a running match without results or rating changes (Admin)")
     @app_commands.describe(player="Any player in the match", replay="Start it again right away with new problems",
