@@ -41,8 +41,6 @@ class DbConn:
                             name TEXT
                     )
                     """)
-        # Added later: start time of each contest, for the "recent problems only" setting
-        cmds.append("ALTER TABLE contests ADD COLUMN IF NOT EXISTS start_time BIGINT")
         # Every solve in a round: match recaps, profiles and fast-solve checks read this
         cmds.append("""
                         CREATE TABLE IF NOT EXISTS solves(
@@ -178,6 +176,16 @@ class DbConn:
             self.conn.commit()
         except Exception:
             print("Error while making tables")
+
+        # Added later: start time of each contest, for the "recent problems only" setting.
+        # Checked first because ALTER TABLE waits for every other open connection (the running
+        # bot keeps some) even when the column already exists.
+        curr = self.conn.cursor()
+        curr.execute("SELECT 1 FROM information_schema.columns WHERE table_name = 'contests' AND column_name = 'start_time'")
+        if curr.fetchone() is None:
+            curr.execute("ALTER TABLE contests ADD COLUMN start_time BIGINT")
+        curr.close()
+        self.conn.commit()
 
     def get_handle(self, guild, discord_id):
         query = f"""
