@@ -6,6 +6,9 @@ import time
 from collections import namedtuple
 from dotenv import load_dotenv
 
+# Stored in the guild column of handles: a handle link applies in every server
+GLOBAL_GUILD = 0
+
 
 class DbConn:
     def __init__(self):
@@ -187,15 +190,24 @@ class DbConn:
         curr.close()
         self.conn.commit()
 
+        # Handles used to be linked per server. Fold old rows into one global link per Discord user.
+        curr = self.conn.cursor()
+        curr.execute("SELECT 1 FROM handles WHERE guild <> %s LIMIT 1", (GLOBAL_GUILD,))
+        if curr.fetchone() is not None:
+            curr.execute("UPDATE handles SET guild = %s WHERE guild <> %s", (GLOBAL_GUILD, GLOBAL_GUILD))
+            curr.execute("DELETE FROM handles a USING handles b WHERE a.discord_id = b.discord_id AND a.ctid > b.ctid")
+        curr.close()
+        self.conn.commit()
+
     def get_handle(self, guild, discord_id):
+        # Handles are global: one link per Discord user, used in every server
         query = f"""
                     SELECT cf_handle FROM handles
                     WHERE
-                    guild = %s AND
                     discord_id = %s
                 """
         curr = self.conn.cursor()
-        curr.execute(query, (guild, discord_id))
+        curr.execute(query, (discord_id,))
         data = curr.fetchone()
         curr.close()
         if not data:
@@ -210,7 +222,7 @@ class DbConn:
                     (%s, %s, %s, %s)
                 """
         curr = self.conn.cursor()
-        curr.execute(query, (guild, discord_id, cf_handle, rating))
+        curr.execute(query, (GLOBAL_GUILD, discord_id, cf_handle, rating))
         self.conn.commit()
         curr.close()
 
@@ -235,36 +247,35 @@ class DbConn:
         curr.close()
 
     def remove_handle(self, guild, discord_id):
+        # Handles are global: one link per Discord user, used in every server
         query = f"""
                     DELETE from handles
                     WHERE
-                    guild = %s AND
                     discord_id = %s
                 """
         curr = self.conn.cursor()
-        curr.execute(query, (guild, discord_id))
+        curr.execute(query, (discord_id,))
         self.conn.commit()
         curr.close()
 
     def get_handle_info(self, guild, discord_id):
+        # Handles are global: one link per Discord user, used in every server
         query = f"""
                     SELECT * FROM handles
                     WHERE
-                    guild = %s AND
                     discord_id = %s
                 """
         curr = self.conn.cursor()
-        curr.execute(query, (guild, discord_id))
+        curr.execute(query, (discord_id,))
         data = curr.fetchone()
         curr.close()
         return data
 
     def get_all_handles(self, guild=None):
+        # Handles are global, so every server sees the same list
         query = f"""
                     SELECT * FROM handles
                 """
-        if guild is not None:
-            query += f" WHERE guild = {guild}"
         curr = self.conn.cursor()
         curr.execute(query)
         data = curr.fetchall()
@@ -543,6 +554,9 @@ class DbConn:
         data = curr.fetchall()
         curr.close()
         data1 = [x[0] for x in data]
+        if not data1 and self.get_handle(guild, id):
+            self.add_rated_user(guild, id)
+            data1 = [1500]
         return data1
 
     def add_rating_update(self, guild, id, rating):
