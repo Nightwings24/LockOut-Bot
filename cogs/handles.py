@@ -64,7 +64,6 @@ class Handle(commands.GroupCog, name="handle"):
 
     @app_commands.command(name="set", description="Set someone's handle (Admin only)")
     @app_commands.describe(member="The Discord member", handle="Codeforces handle")
-    @app_commands.default_permissions(manage_guild=True)
     async def set_handle(self, interaction: discord.Interaction, member: discord.Member, handle: str):
         if not discord_.has_admin_privilege(interaction):
             await interaction.response.send_message(f"You require admin privileges to use this command.", ephemeral=True)
@@ -101,7 +100,6 @@ class Handle(commands.GroupCog, name="handle"):
         await interaction.followup.send(embed=embed)
 
     @app_commands.command(name="remove", description="Remove someone's handle (Admin only)")
-    @app_commands.default_permissions(manage_guild=True)
     async def remove_handle(self, interaction: discord.Interaction, member: discord.Member):
         if not discord_.has_admin_privilege(interaction):
             await interaction.response.send_message("Missing permissions.", ephemeral=True)
@@ -200,7 +198,6 @@ class Handle(commands.GroupCog, name="handle"):
     @app_commands.describe(file="CSV file, e.g. the Google Form responses downloaded as .csv",
                            discord_column="Header of the Discord username column (detected if left empty)",
                            handle_column="Header of the Codeforces handle column (detected if left empty)")
-    @app_commands.default_permissions(manage_guild=True)
     async def import_handles(self, interaction: discord.Interaction, file: discord.Attachment,
                              discord_column: str = None, handle_column: str = None):
         if not discord_.has_admin_privilege(interaction):

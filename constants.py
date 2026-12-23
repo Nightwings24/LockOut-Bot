@@ -8,6 +8,14 @@ GITHUB_LINK = "https://github.com/Nightwings24/LockOut-Bot"
 
 ADMIN_PRIVILEGE_ROLES = ['Admin', 'Moderator', 'Lockout Manager', 'SubCoord', 'Coord']
 OWNERS = [802777644256067594]
+# Discord user IDs with admin rights in the bot, on top of Manage Server and the roles above
+ADMIN_USER_IDS = [
+    802777644256067594,   # Nightwings
+    758332293869469717,   # anmol0806
+    1401201930520367105,  # ishankumar_0812
+    1376249668802969693,  # nerfe_d
+    1226539980290003026,  # syblus18
+]
 
 # Official tournament match format (CP Royale rulebook): 5 problems of increasing
 # difficulty worth 100..500 points, 40 minutes, ties broken by time of last score.

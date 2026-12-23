@@ -6,7 +6,7 @@ import math
 from discord.ext import commands
 from humanfriendly import format_timespan as timeez
 
-from constants import ADMIN_PRIVILEGE_ROLES
+from constants import ADMIN_PRIVILEGE_ROLES, ADMIN_USER_IDS, OWNERS
 from utils.updation import match_score, round_score
 from utils import updation, cf_api
 from data import dbconn
@@ -25,6 +25,8 @@ class DummyUser:
 def has_admin_privilege(obj):
     # Hybrid check: supports both Context (prefix) and Interaction (slash)
     user = obj.author if isinstance(obj, commands.Context) else obj.user
+    if user.id in ADMIN_USER_IDS or user.id in OWNERS:
+        return True
     if obj.channel.permissions_for(user).manage_guild:
         return True
     for role in ADMIN_PRIVILEGE_ROLES:

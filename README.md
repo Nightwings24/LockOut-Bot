@@ -49,7 +49,7 @@ Type `/` in Discord to see every command with its options. The ones you'll use m
 
 Players can't cancel a match they're in; only solo practice rounds can be cancelled by the player.
 
-"Admin" means the Manage Server permission or one of the roles listed in `ADMIN_PRIVILEGE_ROLES` in `constants.py`.
+"Admin" means the Manage Server permission, one of the roles listed in `ADMIN_PRIVILEGE_ROLES`, or a Discord user ID listed in `ADMIN_USER_IDS` (both in `constants.py`). To copy someone's ID, turn on Developer Mode in Discord settings, then right-click their name and choose Copy User ID.
 
 A few maintenance commands use the `.` prefix and only work for the user IDs in `OWNERS` (`constants.py`):
 
