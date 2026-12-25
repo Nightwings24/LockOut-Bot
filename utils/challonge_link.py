@@ -37,6 +37,31 @@ SCOPES = "me tournaments:read matches:read matches:write participants:read"
 _lock = asyncio.Lock()
 
 
+def _seed_from_env():
+    """On hosts without a persistent disk, start from state passed in env vars.
+
+    CHALLONGE_TOKEN_JSON / CHALLONGE_USAGE_JSON hold the contents of token.json and
+    usage.json. They are only used when the file does not exist yet, so a token
+    the bot refreshed itself is never overwritten.
+    """
+    for var, path in (("CHALLONGE_TOKEN_JSON", TOKEN_FILE), ("CHALLONGE_USAGE_JSON", USAGE_FILE)):
+        value = os.environ.get(var)
+        if not value or os.path.exists(path):
+            continue
+        try:
+            json.loads(value)
+        except ValueError:
+            print(f"{var} is not valid JSON, ignoring it")
+            continue
+        os.makedirs(STATE_DIR, exist_ok=True)
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.write(value)
+
+
+_seed_from_env()
+
+
 def _env_int(name, default):
     try:
         return int(os.environ.get(name) or default)
